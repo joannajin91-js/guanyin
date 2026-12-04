@@ -30,7 +30,7 @@ import {
   getSealText,
   vibrate,
 } from './store.js?v=2';
-import { zenAudio } from './audio.js?v=29';
+import { zenAudio } from './audio.js?v=30';
 import {
   MistAndBellCanvas,
   ObsidianLotusCanvas,
@@ -110,6 +110,12 @@ class GuanyinWorldApp {
     this.bowTimer = null;
 
     this._initCanvases();
+    // 页面就绪即预解码环境音：消除「点一下才出声，还要等两三秒」的启动延迟
+    if (document.readyState === 'complete') {
+      zenAudio.preloadAmbienceBuffers();
+    } else {
+      window.addEventListener('load', () => zenAudio.preloadAmbienceBuffers(), { once: true });
+    }
     this._initFirstGestureSoundUnlock();
     this._initParallax();
     this._initTopHud();
