@@ -116,11 +116,22 @@ class GuanyinWorldApp {
     this._initRegistryFlow();
     this._initPilgrimageAxis();
     this._initRealmSwipe();
-    document.getElementById('worldViewport').addEventListener('contextmenu', (event) => {
-      if (event.target.closest('button, [role="button"], [role="tab"], a[href], summary, .choice-card, .niche-cell')) {
-        event.preventDefault();
+    // 微信 / 移动端：长按时不弹出「拷贝 · 翻译 · 分享」系统菜单（输入框除外）
+    document.addEventListener('contextmenu', (event) => {
+      const target = event.target;
+      if (target.closest && target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) {
+        return;
       }
-    });
+      event.preventDefault();
+    }, { passive: false });
+    // 双击选中 / 拖动选中同样屏蔽
+    document.addEventListener('selectstart', (event) => {
+      const target = event.target;
+      if (target.closest && target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) {
+        return;
+      }
+      event.preventDefault();
+    }, { passive: false });
     this._initPanoramaLayer();
     this._initGateLayer();
     this._initPondLayer();
@@ -1811,9 +1822,9 @@ class GuanyinWorldApp {
     glints.replaceChildren();
 
     const [intensity, reach, duration, fleckCount] = [
-      [0.48, 0.88, 2900, 4],
-      [0.78, 1.13, 3850, 15],
-      [1, 1.43, 5600, SANCTUARY_GOLD_FLECKS.length],
+      [0.68, 0.96, 3000, 12],
+      [0.88, 1.20, 3900, 20],
+      [1, 1.45, 5600, SANCTUARY_GOLD_FLECKS.length],
     ][tier - 1];
     const scale = (value) => reducedMotion ? 'none' : `scale(${value})`;
     this._sanctuaryBowLight = light.animate([
@@ -1837,18 +1848,28 @@ class GuanyinWorldApp {
       fleck.className = 'sanctuary-bow-fleck';
       fleck.style.left = `${x}%`;
       fleck.style.top = `${y}%`;
-      fleck.style.setProperty('--fleck-size', `${size}px`);
+      fleck.style.setProperty('--fleck-size', `${Math.round(size * 1.15)}px`);
       fleck.style.setProperty('--fleck-angle', `${angle}deg`);
       glints.append(fleck);
 
       const drift = x < 50 ? -4 : 5;
       const delay = 90 + (index % 9) * duration * 0.024;
-      fleck.animate([
-        { opacity: 0, transform: reducedMotion ? 'none' : 'translateY(-3px)', easing: 'ease-out' },
-        { opacity: 0.88 + (index % 3) * 0.06, offset: 0.18 + (index % 4) * 0.06, easing: 'ease-in-out' },
-        { opacity: 0.67, offset: 0.72, easing: 'ease-in-out' },
-        { opacity: 0, transform: reducedMotion ? 'none' : `translate(${drift}px, 5px)` },
-      ], { delay, duration: (duration - delay) * (tier === 3 ? 0.76 : 0.93) });
+      if (typeof fleck.animate === 'function') {
+        try {
+          fleck.animate([
+            { opacity: 0, transform: reducedMotion ? 'none' : 'translateY(-3px)', easing: 'ease-out' },
+            { opacity: 0.88 + (index % 3) * 0.06, offset: 0.18 + (index % 4) * 0.06, easing: 'ease-in-out' },
+            { opacity: 0.67, offset: 0.72, easing: 'ease-in-out' },
+            { opacity: 0, transform: reducedMotion ? 'none' : `translate(${drift}px, 5px)` },
+          ], { delay, duration: (duration - delay) * (tier === 3 ? 0.76 : 0.93) });
+        } catch (error) {
+          fleck.classList.add('is-fallback');
+          fleck.style.animationDelay = `${delay}ms`;
+        }
+      } else {
+        fleck.classList.add('is-fallback');
+        fleck.style.animationDelay = `${delay}ms`;
+      }
     });
   }
 
