@@ -40,6 +40,8 @@ class ZenAudioEngine {
       this.ambienceEnabled = true;
     }
     this.ambienceStarted = false;
+    this._ambienceBuffers = new Map();
+    this._ambiencePreloadStarted = false;
     this._bellDuckTimer = null;
     this._bellDucking = false;
     this.currentRealmId = 'panorama';
@@ -155,6 +157,28 @@ class ZenAudioEngine {
   }
 
   /**
+   * 进页面即预取并解码环境音，消除「点了才有声、还要等两三秒」的启动延迟。
+   * 解码不依赖 AudioContext 处于 running 状态，因此可在首次手势前安全完成。
+   */
+  preloadAmbienceBuffers() {
+    if (this._ambiencePreloadStarted) return;
+    this._ambiencePreloadStarted = true;
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    ['assets/audio/mountain_birds_ambience.ogg', 'assets/audio/real_spring_water.ogg'].forEach((path) => {
+      const url = assetUrl(path);
+      if (this._ambienceBuffers.has(url)) return;
+      fetch(url)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('missing'))))
+        .then((buf) => ctx.decodeAudioData(buf))
+        .then((decoded) => {
+          this._ambienceBuffers.set(url, decoded);
+        })
+        .catch(() => {});
+    });
+  }
+
+  /**
    * 创建零卡顿内存级循环环境轨：
    * 优先将音频一次性解码进 Web Audio AudioBuffer 内存循环（彻底消除网络重缓冲、循环缝隙卡顿与 iOS 音量锁死）；
    * 若浏览器不支持该格式解码，则自动降级为 preload='auto' 的 HTMLAudioElement 兜底。
@@ -174,6 +198,19 @@ class ZenAudioEngine {
     };
 
     if (ctx) {
+      const cached = this._ambienceBuffers.get(url);
+      if (cached) {
+        // 预加载命中：0 延迟立即起播
+        const src = ctx.createBufferSource();
+        src.buffer = cached;
+        src.loop = true;
+        src.connect(gainNode);
+        src.start(0);
+        holder.bufferSrc = src;
+        holder.usingBuffer = true;
+        this._updateSpatialMix(0.6);
+        return holder;
+      }
       fetch(url)
         .then((r) => {
           if (!r.ok) throw new Error('fetch failed');
@@ -181,6 +218,7 @@ class ZenAudioEngine {
         })
         .then((buf) => ctx.decodeAudioData(buf))
         .then((decoded) => {
+          this._ambienceBuffers.set(url, decoded);
           const src = ctx.createBufferSource();
           src.buffer = decoded;
           src.loop = true;
