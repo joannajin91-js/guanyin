@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>行愿道场 · 观自在境</title>
+  <link rel="manifest" href="../manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+  <link rel="apple-touch-icon" href="../assets/icon-192.png" />
+  <meta name="theme-color" content="#121412" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="观自在境" />
+  <link rel="stylesheet" href="./journey.css?v=8">
+  <link rel="stylesheet" href="../css/cn-fonts.css?v=1">
+  <script type="module" src="./journey.js?v=10"></script>
+</head>
+<body>
+  <div class="stage-shell" id="stageShell">
+    <main id="journey" data-mode="walk">
+      <section class="view" id="view" aria-label="第三人称道场">
+        <div class="landscape" id="landscape">
+          <img class="hall-art" src="./art/hall.jpg" alt="" draggable="false">
+          <button class="destination shrine" type="button" data-go="shrine"><span></span>观音龛</button>
+          <button class="destination walls" type="button" data-go="walls"><span></span>抄经壁</button>
+          <div class="avatar" id="avatar" data-pose="stand" aria-hidden="true">
+            <span class="avatar-aura"></span>
+            <span class="avatar-shadow"></span>
+            <img class="pose-layer pose-stand" src="./art/pilgrim-refined.png" alt="" draggable="false">
+            <img class="pose-layer pose-palms" src="./art/pilgrim-palms.png" alt="" draggable="false">
+            <img class="pose-layer pose-bow" src="./art/pilgrim-bow.png" alt="" draggable="false">
+          </div>
+        </div>
+        <div id="dragGuide" class="drag-guide" aria-hidden="true" hidden><span></span></div>
+      </section>
+      <div class="scene-shade" aria-hidden="true"></div>
+      <header class="site-header">
+        <div class="header-brand">
+          <p class="location" id="location">观自在境 · 第三人称</p>
+          <h1 id="title">行愿道场</h1>
+        </div>
+        <div class="header-actions">
+          <button class="quiet-button" id="tpMuteBtn" type="button" aria-pressed="false">禅音 · 开</button>
+          <button class="quiet-button viewport-toggle" id="viewportModeBtn" type="button">手机竖版</button>
+          <a class="quiet-button return" href="../">返回道场</a>
+        </div>
+      </header>
+
+      <section class="walk-tools" id="walkTools" aria-label="道场操作">
+        <div class="walking-info">
+          <p id="walkHint" role="status"></p>
+          <div class="routes" aria-label="选择去处">
+            <button class="quiet-button" type="button" data-go="shrine">走向观音龛</button>
+            <button class="quiet-button" type="button" data-go="walls">走向抄经壁</button>
+          </div>
+          <p class="key-hint">方向键或 WASD 移动 · E 互动</p>
+        </div>
+        <div class="touch-move" aria-label="移动方向">
+          <button type="button" data-move="up" aria-label="往前走">↑</button>
+          <button type="button" data-move="left" aria-label="往左走">←</button>
+          <button type="button" data-move="down" aria-label="往后走">↓</button>
+          <button type="button" data-move="right" aria-label="往右走">→</button>
+        </div>
+        <button id="interact" class="primary-button" type="button" hidden></button>
+      </section>
+
+      <section id="studio" class="studio" aria-label="抄经壁" hidden>
+        <div class="studio-content">
+          <div class="studio-top">
+            <div>
+              <p class="location">《妙法莲华经》· 观世音菩萨普门品</p>
+              <h2 id="muralTitle" aria-live="polite">三面经壁</h2>
+            </div>
+            <button class="quiet-button" id="exitStudio" type="button">回到石庭</button>
+          </div>
+          <div id="wallGallery" class="wall-gallery" aria-label="三面经壁">
+            <div class="wall-gallery-scene">
+              <img src="./art/wall.jpg" alt="" draggable="false">
+              <button class="wall-target" type="button" data-mural="0"><span class="wall-ink" aria-hidden="true"></span><span class="wall-label">第一壁</span></button>
+              <button class="wall-target" type="button" data-mural="1"><span class="wall-ink" aria-hidden="true"></span><span class="wall-label">第二壁</span></button>
+              <button class="wall-target" type="button" data-mural="2"><span class="wall-ink" aria-hidden="true"></span><span class="wall-label">第三壁</span></button>
+            </div>
+          </div>
+          <p id="galleryHint">点选一面经壁，按笔顺临写《普门品》。</p>
+          <div id="writer" hidden>
+            <div class="mural-nav" aria-label="选择经壁">
+              <button class="quiet-button" type="button" data-mural="0" aria-pressed="true">第一壁</button>
+              <button class="quiet-button" type="button" data-mural="1" aria-pressed="false">第二壁</button>
+              <button class="quiet-button" type="button" data-mural="2" aria-pressed="false">第三壁</button>
+            </div>
+            <p class="mural-swipe-hint">左右滑动经文区可换壁。</p>
+            <div class="writer-panels">
+              <div class="script-wall" id="scriptWall" aria-label="这一壁的经文"></div>
+              <div class="trace-section">
+                <p class="trace-count" id="traceCount"></p>
+                <div class="trace-board" id="mural">
+                  <canvas id="ink" width="512" height="512" aria-label="在纸面轻滑运笔，随心临写即可落笔成书" aria-describedby="inkStatus"></canvas>
+                  <img class="brush" id="brush" src="./art/brush-first-person.png" alt="" draggable="false">
+                </div>
+              </div>
+            </div>
+            <div class="studio-footer">
+              <p id="inkStatus" role="status">在纸面轻滑运笔，随心临写即可落笔成书。</p>
+              <div class="ink-actions">
+                <button class="quiet-button" id="guideToggle" type="button" aria-pressed="true">壁面底稿</button>
+                <button class="quiet-button" id="undoInk" type="button" disabled>撤回一笔</button>
+                <button class="quiet-button" id="resetWallInk" type="button" hidden>再临此壁</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>潮音金阁 · 观自在境（法华全典七重道场）</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+  <meta name="theme-color" content="#121412" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="观自在境" />
+  <link rel="preload" as="image" href="./assets/home-hero-guanyin.jpg?v=20" fetchpriority="high" />
+  <link rel="stylesheet" href="./css/style.css?v=48" />
+  <link rel="stylesheet" href="./css/scene-art.css?v=66" />
+  <link rel="stylesheet" href="./css/cn-fonts.css?v=1" />
+</head>
+<body>
+  <div class="stage-wrapper">
+    <main class="world-viewport" id="worldViewport">
+      <div class="toast" id="toast"></div>
+      <div class="cloud-veil" id="cloudVeil"></div>
+
+      <!-- ================================================================
+           首次入境：宋韵熟宣白描度牒录名（点击即开启寺院真实环境音与梵呗！）
+           ================================================================ -->
+      <section class="registry-modal hidden" id="registryModal">
+        <div class="registry-card">
+          <div class="registry-baimiao-thumb"></div>
+          <h1>观自在境</h1>
+          <p class="sub">古刹松风梵呗 · 《妙法莲华经》全典道场</p>
+
+          <label class="registry-sound" for="registrySound">
+            <input id="registrySound" type="checkbox" />
+            <span>开启道场声音</span>
+          </label>
+          <button class="gold-btn primary registry-enter-btn" id="guestEnterBtn" type="button">直接入寺</button>
+
+          <details class="registry-customize">
+            <summary>取雅号、选印</summary>
+            <div class="registry-customize-fields">
+              <div class="input-row">
+                <input
+                  type="text"
+                  class="xuan-input"
+                  id="dharmaNameInput"
+                  maxlength="8"
+                  placeholder="输入您的雅号或居士名"
+                />
+                <button
+                  class="gold-btn"
+                  id="randomNameBtn"
+                  type="button"
+                  style="padding: 8px 14px; font-size: 12px; background: rgba(60, 42, 22, 0.85);"
+                >
+                  赐名
+                </button>
+              </div>
+
+              <div class="seal-picker">
+                <span style="font-size: 12px; color: #5c4428; letter-spacing: 1px;">择一枚随身朱砂印</span>
+                <div class="seal-options">
+                  <div class="seal-choice active" data-seal="solid">
+                    <div class="cinnabar-seal" id="sealPreviewSolid">听松</div>
+                  </div>
+                  <div class="seal-choice" data-seal="hollow">
+                    <div class="cinnabar-seal hollow" id="sealPreviewHollow">听松</div>
+                  </div>
+                </div>
+              </div>
+
+              <button class="gold-btn primary" id="confirmRegisterBtn" type="button" style="width: 100%;">
+                钤印入寺
+              </button>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           顶部全局抬头栏（含古刹环境音 + 真人诵经声控制）
+           ================================================================ -->
+      <header class="top-hud">
+        <button class="hud-icon-btn" id="hudMenuBtn" type="button" aria-label="道场菜单" aria-expanded="false" aria-controls="sanctuaryNavDrawer" title="道场菜单">
+          <span class="menu-lines" aria-hidden="true"></span>
+        </button>
+        <div class="hud-realm-center" id="hudRealmCenter" aria-live="polite">
+          <span class="realm-step-tag" id="hudRealmStep">第一重 · 云山远眺</span>
+          <strong class="realm-main-name" id="hudRealmName">云山静境</strong>
+        </div>
+        <div class="hud-actions">
+          <button class="hud-icon-btn hud-labeled-btn" id="searchHudBtn" type="button" title="前往诵经堂检索二十八品经文" aria-label="查经">
+            <span class="icon-search" aria-hidden="true"></span>
+            <span class="hud-btn-label">查经</span>
+          </button>
+          <button class="hud-icon-btn hud-labeled-btn" id="userBadgeBtn" type="button" aria-label="居士录名与修行记录" title="本机录名与修行度牒">
+            <svg class="hud-user-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8.2" r="3.8"></circle>
+              <path d="M5.2 19.6c1.1-3.3 3.6-5.1 6.8-5.1s5.7 1.8 6.8 5.1"></path>
+            </svg>
+            <span id="hudUserName" class="hud-btn-label">居士登录</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 左侧道场功能抽屉（点击左上角 ≡ 展开：七重直达、第三人称、禅音开关、双端切换） -->
+      <aside class="nav-drawer-backdrop" id="sanctuaryNavDrawer" aria-hidden="true" inert>
+        <div class="nav-drawer-panel" role="dialog" aria-label="道场导览与设置">
+          <div class="nav-drawer-head">
+            <div>
+              <span class="nav-drawer-kicker">潮音金阁</span>
+              <h3>观自在境 · 导览</h3>
+            </div>
+            <button class="close-btn" id="closeNavDrawerBtn" type="button" aria-label="关闭菜单">×</button>
+          </div>
+
+          <div class="nav-drawer-section">
+            <span class="nav-drawer-label">七重道场直达</span>
+            <div class="nav-drawer-realms" id="drawerRealmsList"></div>
+          </div>
+
+          <div class="nav-drawer-section">
+            <span class="nav-drawer-label">修行模式与偏好</span>
+            <div class="nav-drawer-actions">
+              <button class="nav-drawer-action-btn" id="drawerAmbienceBtn" type="button" aria-pressed="true">
+                <span>环境声</span>
+                <strong id="drawerAmbienceState">开</strong>
+              </button>
+              <button class="nav-drawer-action-btn" id="drawerMuteBtn" type="button" aria-pressed="false">
+                <span>全局静音</span>
+                <strong id="drawerMuteState">未静音</strong>
+              </button>
+              <button class="nav-drawer-action-btn" id="drawerViewportBtn" type="button">
+                <span>视图模式</span>
+                <strong id="drawerViewportState">宽屏全景</strong>
+              </button>
+              <a class="nav-drawer-action-btn" id="drawerThirdPersonLink" href="./third-person/">
+                <span>第三人称入境</span>
+                <strong>前往 →</strong>
+              </a>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ================================================================
+           七重递进丛林道场主舞台（由外及内）
+           ================================================================ -->
+      <div class="realms-stage" id="realmsStage">
+        <!-- 第一重：云山静境（门面主界面 · 纯粹高级东方实景构图） -->
+        <section class="realm-layer active" id="realm-panorama">
+          <div class="photo-backdrop bg-panorama" data-parallax="true"></div>
+          <div class="photo-vignette hero-vignette"></div>
+
+          <!-- 高级门面留白题铭与极简直达入口（宽屏居左山雾留白处，竖屏置顶云雾留白处展现主题且绝不遮挡圣像） -->
+          <div class="hero-sanctuary-plaque">
+            <div class="hero-brand-head">
+              <span class="hero-kicker">沉浸式禅修静心体验</span>
+              <h1 class="hero-title">云山静境</h1>
+              <p class="hero-verse">入山门 · 听钟 · 供灯 · 诵经 · 抄经，<br>一步步安顿身心</p>
+            </div>
+            <div class="hero-quick-links">
+              <button class="hero-feature-card" data-goto-realm="1" type="button">
+                <svg class="feature-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 6-2.5 8-2.5 8h17S18 14 18 8Z"></path>
+                  <path d="M10.2 20a2 2 0 0 0 3.6 0"></path>
+                </svg>
+                <span class="feature-label">入山听钟</span>
+              </button>
+              <button class="hero-feature-card" id="heroPanoramaBtn" type="button">
+                <svg class="feature-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M8 4H5a1 1 0 0 0-1 1v3"></path>
+                  <path d="M16 4h3a1 1 0 0 1 1 1v3"></path>
+                  <path d="M8 20H5a1 1 0 0 1-1-1v-3"></path>
+                  <path d="M16 20h3a1 1 0 0 0 1-1v-3"></path>
+                </svg>
+                <span class="feature-label" id="heroPanoramaLabel">竖屏预览</span>
+              </button>
+              <button class="hero-feature-card" data-goto-realm="4" type="button">
+                <svg class="feature-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5Z"></path>
+                  <path d="M8 7h8"></path>
+                  <path d="M8 11h6"></path>
+                </svg>
+                <span class="feature-label">诵经修行</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="waypoints-overlay" id="waypointsOverlay" style="display: none;"></div>
+        </section>
+
+        <!-- 第二重：苍松古门（雨露青石阶 · 古铜洪钟亭） -->
+        <section class="realm-layer" id="realm-gate">
+          <div class="photo-backdrop bg-gate" data-parallax="true"></div>
+          <div class="photo-vignette"></div>
+          <div class="bell-verse-banner" id="bellVerseBanner">闻钟声，烦恼轻；智慧长，菩提生。</div>
+          <div class="gate-interactive-spots">
+            <button class="spot-action-card" id="strikeBellBtn" type="button" style="left: 59%; top: 69%;">
+              <strong>登亭撞钟</strong>
+              <span id="bellCountHint">拉木撞响古刹青铜洪钟</span>
+            </button>
+            <button class="spot-action-card" id="cleanseSpringBtn" type="button" style="left: 20%; top: 74%;">
+              <strong>山泉净手</strong>
+              <span id="springCleanseHint">执木杓掬水 · 三步涤尘</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 第三重：玄岩莲池（玄黑苍岩 · 鎏金佛手捧莲许愿池） -->
+        <section class="realm-layer" id="realm-pond">
+          <div class="photo-backdrop bg-lotus-pool" data-parallax="true"></div>
+          <div class="photo-vignette"></div>
+          <canvas class="full-canvas interactive" id="obsidianLotusCanvas"></canvas>
+
+          <div class="pond-floating-bar">
+            <div class="pond-info-chip" id="pondSummaryChip">
+              轻触镜水泛金波 · 点击水面金莲观愿或还愿
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button class="gold-btn ghost" id="openWishScrollBtn" type="button" style="padding: 8px 16px; font-size: 12px;">
+                展阅愿卷
+              </button>
+              <button class="gold-btn primary" id="openWishComposerBtn" type="button" style="padding: 8px 18px; font-size: 12px;">
+                捧莲许愿
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 第四重：慈颜圣境（苍岩流金观音 · 实景可见三炷高香红火铜炉 · 至诚三拜） -->
+        <section class="realm-layer" id="realm-sanctuary">
+          <div class="photo-backdrop bg-stone-guanyin" id="sanctuaryBackdrop" data-parallax="true">
+            <div class="sanctuary-bow-effects" id="sanctuaryBowEffects" aria-hidden="true">
+              <span class="sanctuary-bow-light"></span>
+              <span class="sanctuary-bow-glints"></span>
+              <span class="sanctuary-bow-afterglow"></span>
+            </div>
+          </div>
+          <div class="photo-vignette"></div>
+          <canvas class="full-canvas" id="stoneRimlightCanvas"></canvas>
+
+          <div class="camera-depth-bar" role="group" aria-label="观音造像视角">
+            <button class="cam-btn active" data-cam="0" type="button" aria-pressed="true">金殿宝相</button>
+            <button class="cam-btn" data-cam="3" type="button" aria-pressed="false">金身近瞻</button>
+            <button class="cam-btn" data-cam="1" type="button" aria-pressed="false">石窟圣像</button>
+            <button class="cam-btn" data-cam="2" type="button" aria-pressed="false">慈颜近瞻</button>
+          </div>
+
+          <div class="hall-altar-dock">
+            <!-- 3D 完整供案组合：左·玉净瓶甘露 / 中·宣德古铜莲花香炉与三炷高香 / 右·流金莲灯 / 前侧·素瓣白莲供盘 -->
+            <div class="altar-3d-ensemble" id="altar3dEnsemble">
+              <span class="altar-shelf" aria-hidden="true"></span>
+              <div class="altar-offering-3d pos-water" id="altar-water" inert role="button" tabindex="0" aria-label="供净瓶甘露" title="净瓶甘露 · 点击调整随喜献供">
+                <span class="offering-aura water"></span>
+                <img src="./assets/offering-vase-3d.png" alt="3D 玉净瓶甘露" loading="lazy" decoding="async" draggable="false" />
+              </div>
+
+              <div class="physical-censer-stage" id="physicalCenserStage" role="button" tabindex="0" aria-label="择香与随喜献供" title="点击择香燃香与随喜献供">
+                <div class="real-incense-bundle" id="realIncenseBundle">
+                  <div class="real-incense-stick left">
+                    <span class="incense-ash-cap"></span>
+                    <span class="incense-ember-tip" id="emberTip0"></span>
+                  </div>
+                  <div class="real-incense-stick center">
+                    <span class="incense-ash-cap"></span>
+                    <span class="incense-ember-tip" id="emberTip1"></span>
+                  </div>
+                  <div class="real-incense-stick right">
+                    <span class="incense-ash-cap"></span>
+                    <span class="incense-ember-tip" id="emberTip2"></span>
+                  </div>
+                </div>
+
+                <img
+                  class="censer-3d-img"
+                  src="./assets/censer-3d.png"
+                  alt="古铜三足莲花香炉"
+                  loading="lazy"
+                  decoding="async"
+                  draggable="false"
+                />
+              </div>
+
+              <div class="altar-offering-3d pos-lantern" id="altar-lantern" inert role="button" tabindex="0" aria-label="供流金莲灯" title="流金莲灯 · 点击调整随喜献供">
+                <span class="offering-aura lantern"></span>
+                <img src="./assets/offering-lantern-3d.png" alt="3D 流金莲灯" loading="lazy" decoding="async" draggable="false" />
+              </div>
+
+              <div class="altar-offering-3d pos-flower" id="altar-flower" inert role="button" tabindex="0" aria-label="供素瓣白莲" title="素瓣白莲 · 点击调整随喜献供">
+                <span class="offering-aura flower"></span>
+                <img src="./assets/offering-lotus-3d.png" alt="3D 素瓣白莲供盘" loading="lazy" decoding="async" draggable="false" />
+              </div>
+            </div>
+
+            <div class="hall-ritual-row">
+              <button class="ritual-tile" id="openIncenseBtn" type="button" title="三炷高香">
+                <span class="rt-glyph">燃香</span>
+              </button>
+              <button class="ritual-tile" id="openLampWallBtn" type="button" title="长明佛龛">
+                <span class="rt-glyph">供灯</span>
+              </button>
+
+              <div class="bow-center-wrap">
+                <button class="bow-btn" id="bowBtn" type="button">
+                  <strong id="bowBtnLabel">初拜</strong>
+                  <span>轻触或长按</span>
+                </button>
+              </div>
+
+              <button class="ritual-tile" id="openOracleBtn" type="button" title="白描灵签">
+                <span class="rt-glyph">求签</span>
+              </button>
+              <button class="ritual-tile" id="hallToChantQuickBtn" type="button" title="入诵经堂">
+                <span class="rt-glyph">诵经</span>
+              </button>
+            </div>
+
+            <p class="hall-status-caption" id="hallStatusCaption" aria-live="polite">
+              长按「初拜」或按回车合十
+            </p>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             第五重：梵音诵经堂（独立诵经房间 · 《妙法莲华经》二十八品全本 · 真人法师领诵）
+             ================================================================ -->
+        <section class="realm-layer" id="realm-chant">
+          <div class="photo-backdrop bg-chanting-hall" data-parallax="true"></div>
+          <div class="photo-vignette"></div>
+
+          <div class="chant-room-layout" id="chantRoomLayout">
+            <!-- 左栏：《妙法莲华经》七卷二十八品全目录 + 全典总览 + 全文搜索 -->
+            <aside class="sutra-catalog-panel" id="sutraCatalogPanel">
+              <button class="gold-btn ghost catalog-return-btn" id="closeSutraCatalogBtn" type="button">返回经文</button>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                <div>
+                  <strong style="font-size: 14px; color: var(--gold-bright); letter-spacing: 2px;">《妙法蓮華經》全典</strong>
+                  <small style="display: block; font-size: 10px; color: var(--text-mist);" id="sutraStatsBadge">
+                    七卷二十八品 · 八万四千字
+                  </small>
+                </div>
+                <button class="gold-btn ghost" id="openSutraEncyclopediaBtn" type="button" style="padding: 5px 10px; font-size: 11px;">
+                  全经总览
+                </button>
+              </div>
+
+              <input
+                type="text"
+                class="zen-input"
+                id="sutraSearchInput"
+                aria-label="查找经题或经句"
+                placeholder="搜品名或经句，支持简繁体"
+                style="padding: 7px 10px; font-size: 12px;"
+              />
+
+              <p class="sutra-search-feedback" id="sutraSearchFeedback" role="status"></p>
+              <div class="catalog-chapter-list" id="catalogChapterList"></div>
+            </aside>
+
+            <!-- 右栏：手写体经卷跟诵台 + 观成法师真人读诵同步高亮播放器 -->
+            <div class="chant-lectern-panel">
+              <div class="lectern-top-bar">
+                <div>
+                  <span style="font-size: 11px; color: #6e502d; letter-spacing: 2px;" id="lecternFascicleTag">
+                    妙法蓮華經 · 卷第七
+                  </span>
+                  <h3 class="lectern-pin-title" id="lecternPinTitle" tabindex="-1">觀世音菩薩普門品第二十五</h3>
+                </div>
+
+                <div class="lectern-actions" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <button
+                    class="gold-btn ghost mobile-catalog-btn"
+                    id="toggleMobileCatalogBtn" aria-controls="sutraCatalogPanel" aria-expanded="false"
+                    type="button"
+                    style="padding: 5px 11px; font-size: 11px; background: rgba(45, 32, 18, 0.9);"
+                  >
+                    目录
+                  </button>
+                  <button class="gold-btn chant-mobile-toggle" id="toggleChantIntroBtn" type="button" aria-controls="lecternPinSummary" aria-expanded="false">导读</button>
+                  <button
+                    class="gold-btn primary"
+                    id="toggleMeditateModeBtn"
+                    type="button"
+                    style="padding: 5px 12px; font-size: 11px;"
+                  >
+                    盘坐打坐
+                  </button>
+                  <button
+                    class="gold-btn"
+                    id="sendPinToCopyRoomBtn"
+                    type="button"
+                    style="padding: 5px 10px; font-size: 11px; background: rgba(68, 46, 22, 0.9);"
+                  >
+                    抄写本句
+                  </button>
+                </div>
+              </div>
+
+              <!-- 盘坐蒲团 · 禅息呼吸与打坐计时条 -->
+              <div class="meditation-breath-bar">
+                <div class="breath-orb-wrap">
+                  <div class="breath-orb"></div>
+                  <div>
+                    <strong style="font-size: 13px; letter-spacing: 2px;" id="breathCueText">盘坐蒲团 · 吸气纳清凉</strong>
+                    <small style="display: block; font-size: 10.5px; color: var(--text-mist);">
+                      脊背端直，双目微垂，随法师真人梵音静心跟诵
+                    </small>
+                  </div>
+                </div>
+                <div style="text-align: right;">
+                  <span style="font-size: 10px; color: var(--text-mist); display: block;">打坐时长</span>
+                  <strong style="font-size: 16px; letter-spacing: 2px;" id="meditateTimerText">00:00</strong>
+                </div>
+              </div>
+
+              <div class="lectern-pin-summary" id="lecternPinSummary"></div>
+
+              <!-- 手写体全品经文区（逐句逐字实时高亮跟随，点击任意句即可跳读对齐！） -->
+              <article class="chant-sutra-scroll" id="chantSutraScroll" aria-labelledby="lecternPinTitle" tabindex="0"></article>
+
+              <!-- 实时单句逐字跟诵提词条 -->
+              <div class="live-subtitle-strip" id="liveSubtitleStrip">
+                轻点「开始跟诵」，经文将逐字逐句同步跟随
+              </div>
+
+              <!-- 底部：真人法师语音跟诵控制条（非 AI 合成音）+ 字幕校准 + 木鱼引磬伴诵 -->
+              <div class="chant-audio-bar" id="chantAudioBar">
+                <p class="chant-playback-status" id="chantPlaybackStatus" role="status"></p>
+                <div id="chantFailureActions" hidden>
+                  <button class="hud-pill" id="chantUseMandarinBtn" type="button">普通话领诵</button>
+                  <button class="hud-pill" id="chantReadSilentlyBtn" type="button">继续默读</button>
+                </div>
+                <div class="audio-progress-row">
+                  <span id="chantTimeCur">00:00</span>
+                  <input type="range" class="chant-range" id="chantProgressRange" aria-label="诵经进度" min="0" max="1000" value="0" />
+                  <span id="chantTimeDur">--:--</span>
+                  <div class="calibrate-group" id="chantCalibration" title="微调字幕提前或延后，自动记忆校准值">
+                    <span>校准</span>
+                    <button class="cal-btn" id="calMinusBtn" type="button">-2s</button>
+                    <span id="calOffsetTag" style="min-width: 32px; text-align: center;">0s</span>
+                    <button class="cal-btn" id="calPlusBtn" type="button">+2s</button>
+
+                  </div>
+                  <span style="color: var(--gold); margin-left: 4px;" id="chantReciterTag">
+                    普通话语音领诵
+                  </span>
+                </div>
+
+                <div id="chantAnchorTools" hidden>
+                  <label for="chantAnchorTarget">校准句首</label>
+                  <select class="zen-input" id="chantAnchorTarget"></select>
+                  <button class="cal-btn" id="calSyncHereBtn" type="button">标记当前位置</button>
+                  <button class="cal-btn" id="removeChantAnchorBtn" type="button">清除此句标记</button>
+                  <small id="chantAnchorCount"></small>
+                </div>
+                <div class="chant-controls-row">
+                  <div class="chant-playback-controls" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <button class="gold-btn primary" id="toggleChantPlayBtn" type="button" style="padding: 7px 16px; font-size: 12px;">
+                      开始跟诵（真人读诵）
+                    </button>
+                    <button class="gold-btn ghost chant-mobile-toggle" id="toggleChantOptionsBtn" type="button" aria-controls="chantCalibration chantAnchorTools chantReciterOptions importMasterAudioBtn chantRitualControls liveSubtitleStrip toggleMeditateModeBtn" aria-expanded="false">更多</button>
+                    <div class="camera-depth-bar" id="chantReciterOptions" style="position: static; transform: none; padding: 2px; flex-wrap: wrap;">
+                      <button class="cam-btn active" data-dialect="mandarin_ai" type="button">AI普通话</button>
+                      <button class="cam-btn" data-dialect="cantonese" type="button">粤语·观成</button>
+                    </div>
+                    <button class="hud-pill" id="prevParaBtn" type="button">上一句</button>
+                    <button class="hud-pill" id="nextParaBtn" type="button">下一句</button>
+                    <button class="hud-pill" id="importMasterAudioBtn" type="button" title="导入本机领诵音频">导入法师音频</button>
+                    <input type="file" id="importMasterAudioInput" accept="audio/*" style="display: none;" />
+                  </div>
+
+                  <div id="chantRitualControls" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <button class="muyu-btn" id="chantBellBtn" type="button">鸣引磬</button>
+                    <button class="hud-pill" id="autoMuyuToggleBtn" type="button" title="开启后按禅堂节拍自动叩响真实木鱼">
+                      自动木鱼：关
+                    </button>
+                    <button class="muyu-btn" id="tapMuyuBtn" type="button">
+                      <span>叩木鱼</span>
+                      <small id="muyuCountBadge" style="opacity: 0.75;">0</small>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             第六重：熟宣抄经室（独立写经房间 · 手写体乌丝栏长卷 · 二十八品任选描红）
+             ================================================================ -->
+        <section class="realm-layer" id="realm-copy">
+          <div class="photo-backdrop bg-copy-room" data-parallax="true"></div>
+          <div class="photo-vignette"></div>
+
+          <div class="copy-room-stage">
+            <div class="copy-desk-panel">
+              <div class="copy-toolbar">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <span style="font-size: 13px; color: var(--gold-bright); letter-spacing: 2px;">写经选品：</span>
+                  <select class="zen-select" id="copyChapterSelect"></select>
+                  <button class="hud-pill" id="prevCopyVerseBtn" type="button">上一节经文</button>
+                  <button class="hud-pill" id="nextCopyVerseBtn" type="button">下一节经文</button>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-size: 11px; color: var(--text-mist);" id="copyProgressLabel">第 1 节</span>
+                </div>
+              </div>
+
+              <!-- 逐字临写米字格台 + 下方乌丝栏熟宣长卷（手写笔迹实时落入下方长卷） -->
+              <div class="copy-workspace">
+                <div class="copy-pad-card">
+                  <div class="copy-pad-head">
+                    <span class="copy-char-badge" id="copyCurrentCharTag" aria-live="polite">临写经文</span>
+                    <div class="copy-pad-actions">
+                      <button class="hud-pill" id="redoCopyCharBtn" type="button">重写此字</button>
+                      <button class="hud-pill copy-commit-pill" id="commitCopyCharBtn" type="button">落一笔</button>
+                    </div>
+                  </div>
+                  <canvas class="copy-char-pad" id="copyCharPad" aria-label="经文临写米字格" aria-describedby="copyBrushHint copyBrushStatus"></canvas>
+                  <p class="copy-brush-status" id="copyBrushStatus" role="status"></p>
+                </div>
+                <canvas class="sutra-copy-canvas" id="sutraScrollCopyCanvas"></canvas>
+              </div>
+
+              <div class="copy-toolbar">
+                <span style="font-size: 11.5px; color: var(--text-mist);" id="copyBrushHint">
+                  跟着金点运笔，抬手收锋。每笔同步落墨，写完自动换字。
+                </span>
+                <div style="display: flex; gap: 8px;">
+                  <button class="gold-btn ghost" id="clearCopyScrollBtn" type="button" style="padding: 8px 14px; font-size: 12px;">
+                    展新纸重写
+                  </button>
+                  <button class="gold-btn primary" id="saveCopyScrollBtn" type="button" style="padding: 8px 18px; font-size: 12px;">
+                    钤朱砂印 · 收入藏经匣
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             第七重：苍松崖舍（后山私属静室 · 七弦古琴 · 居士品阶与藏经匣）
+             ================================================================ -->
+        <section class="realm-layer" id="realm-hut">
+          <div class="photo-backdrop bg-misty-hut" data-parallax="true"></div>
+          <div class="photo-vignette"></div>
+
+          <div class="hut-layout-grid">
+            <div class="guqin-board">
+              <div class="guqin-head">
+                <span>松轩七弦古琴 · 轻拨或滑过琴弦听云海松风</span>
+              </div>
+              <div class="guqin-strings" id="guqinStrings"></div>
+            </div>
+
+            <div class="study-card">
+              <div style="display: flex; align-items: center; justify-content: space-between;">
+                <div>
+                  <small style="color: var(--gold); font-size: 11px; letter-spacing: 2px;" id="hutRealmRank">第一品 · 初入云山</small>
+                  <h3 id="hutUserTitle" style="margin: 4px 0 2px; font-size: 17px; color: var(--gold-bright);">游客的苍松崖舍</h3>
+                  <p style="font-size: 11px; color: var(--text-mist);" id="hutJoinDate">一念清净 · 随喜自在</p>
+                </div>
+                <div class="cinnabar-seal" id="hutUserSeal">听松</div>
+              </div>
+
+              <div class="stats-mini-grid">
+                <div class="stat-box"><strong id="statWorship">0</strong><span>礼拜</span></div>
+                <div class="stat-box"><strong id="statIncense">0</strong><span>敬香</span></div>
+                <div class="stat-box"><strong id="statWishes">0</strong><span>金莲</span></div>
+                <div class="stat-box"><strong id="statCopies">0</strong><span>写经</span></div>
+              </div>
+
+              <div class="hut-actions">
+                <button class="gold-btn primary" id="hutGoChantBtn" type="button">前往诵经堂</button>
+                <button class="gold-btn primary" id="hutGoCopyBtn" type="button">前往抄经室</button>
+                <button class="gold-btn ghost" id="openCollectionBtn" type="button">检阅藏经匣</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 共享山雾流岚与流金微尘氛围画布 -->
+        <canvas class="full-canvas" id="mistAndBellCanvas"></canvas>
+      </div>
+
+      <!-- ================================================================
+           底部：由外及内「七重丛林道场」递进传送门与导览轴
+           ================================================================ -->
+      <footer class="pilgrimage-dock">
+        <div class="hero-actions-panel">
+          <button class="gold-btn primary" id="nextRealmBtn" type="button">
+            循山径 · 入静境 →
+          </button>
+          <a class="gold-btn ghost third-person-entry" href="./third-person/">第三人称入境</a>
+        </div>
+        <p class="realm-swipe-hint">↑ 上滑前进 · ↓ 下滑返回</p>
+        <button class="realm-guide-btn gold-btn ghost" id="realmGuideBtn" type="button" aria-controls="sanctuaryNavDrawer" aria-expanded="false">
+          <span id="realmGuideStep"></span><span>查看道场</span>
+        </button>
+        <nav class="realm-axis" id="realmAxis" aria-label="七重道场导览"></nav>
+      </footer>
+
+      <!-- ================================================================
+           弹窗 1：择香引火与献供
+           ================================================================ -->
+      <div class="modal-backdrop" id="incenseModal">
+        <div class="dialog-card">
+          <div class="dialog-head">
+            <h3>择香引火 · 敬献三炷高香</h3>
+            <button class="close-btn" data-close="incenseModal" type="button">×</button>
+          </div>
+          <p style="font-size: 12px; color: var(--text-mist); margin-bottom: 8px;">一、择一味清香（点燃后将实景插于古铜炉中）</p>
+          <div class="choice-grid" id="incenseChoices"></div>
+          <p style="font-size: 12px; color: var(--text-mist); margin-bottom: 8px;">二、随喜献供（可多选 · 3D 实景呈献于佛前供案）</p>
+          <div class="choice-grid" id="offeringChoices"></div>
+          <button class="gold-btn primary" id="lightIncenseConfirmBtn" type="button" style="width: 100%;">
+            引火燃三炷清香 · 3D 供品奉于佛案
+          </button>
+        </div>
+      </div>
+
+      <!-- 弹窗 2：万佛长明佛龛（无限扩殿翻壁） -->
+      <div class="modal-backdrop" id="lampWallModal">
+        <div class="dialog-card">
+          <div class="dialog-head">
+            <h3>苍岩万佛长明灯墙</h3>
+            <button class="close-btn" data-close="lampWallModal" type="button">×</button>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px;">
+            <span style="font-size: 12px; color: var(--text-mist);" id="lampWallPageLabel">第一壁 · 1～24号龛</span>
+            <div style="display: flex; gap: 6px;">
+              <button class="hud-pill" id="prevLampWallBtn" type="button" style="height: 26px; padding: 0 10px; font-size: 11px;">上一壁</button>
+              <button class="hud-pill" id="nextLampWallBtn" type="button" style="height: 26px; padding: 0 10px; font-size: 11px;">开启下一壁 →</button>
+            </div>
+          </div>
+          <div class="lamp-wall-grid" id="lampWallGrid"></div>
+          <input
+            type="text"
+            class="zen-input"
+            id="lampVowInput"
+            maxlength="60"
+            placeholder="输入供灯祈愿（最多60字，如：愿求得一个健康聪慧漂亮的宝宝）"
+          />
+        </div>
+      </div>
+
+      <!-- 弹窗 3：宋韵白描观音灵签 -->
+      <div class="modal-backdrop" id="oracleModal">
+        <div class="oracle-scroll">
+          <div class="oracle-baimiao-header"></div>
+          <p class="oracle-kicker" id="oracleNo">观音灵签 · 第一签</p>
+          <h3 class="oracle-title" id="oracleTitle">上上 · 自在莲华</h3>
+          <p class="oracle-verse" id="oracleVerse"></p>
+          <p class="oracle-source" id="oracleSource"></p>
+          <p class="oracle-note" id="oracleNote"></p>
+          <div class="oracle-footer">
+            <div class="oracle-meta">
+              <div class="cinnabar-seal" id="oracleSeal">听松</div>
+              <span class="oracle-date" id="oracleDateText"></span>
+            </div>
+            <button class="gold-btn primary" data-close="oracleModal" type="button">
+              谨受法语
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗 4：真实许愿仪式（第一步：墨书熟宣愿笺钤印 → 第二步：实景捧 3D 金莲入水放灯） -->
+      <div class="modal-backdrop" id="wishModal">
+        <div class="dialog-card wish-ritual-card">
+          <div class="dialog-head">
+            <h3 id="wishModalTitle">熟宣书愿 · 捧莲放灯</h3>
+            <button class="close-btn" data-close="wishModal" type="button">×</button>
+          </div>
+
+          <!-- 第一幕：墨书熟宣祈愿笺与朱砂私印实时预览 -->
+          <div id="wishWriteStep">
+            <div class="wish-xuan-slip" id="wishXuanSlip">
+              <div class="wish-slip-top">
+                <span class="wish-slip-tag" id="wishSlipTag">【内心澄明】</span>
+                <span class="wish-slip-date" id="wishSlipDate"></span>
+              </div>
+              <p class="wish-slip-text" id="wishSlipPreview">于玄岩镜水前，静心写下所祈之愿……</p>
+              <div class="wish-slip-foot">
+                <span class="wish-slip-sign" id="wishSlipAuthor">听松居士 敬祈</span>
+                <div class="cinnabar-seal" id="wishSlipSeal">听松</div>
+              </div>
+            </div>
+
+            <div class="tag-row" id="wishCategoryTags"></div>
+            <textarea
+              class="zen-textarea"
+              id="wishInput"
+              aria-label="心愿"
+              aria-describedby="wishPrivacyHint"
+              maxlength="120"
+              placeholder="于玄岩镜水前静静写下心愿……"
+              style="min-height: 74px;"
+            ></textarea>
+            <p class="wish-privacy-hint" id="wishPrivacyHint">愿文保存在当前浏览器，同一浏览器的使用者均可在「展阅愿卷」查看和删除。</p>
+            <button class="gold-btn primary" id="launchLanternBtn" type="button" style="width: 100%;">
+              钤朱砂印 · 捧金莲入池放灯
+            </button>
+          </div>
+
+          <!-- 第二幕：实景捧 3D 金莲入玄岩镜水放灯仪式画面 -->
+          <div class="wish-ceremony-step" id="wishCeremonyStep" style="display: none;">
+            <div class="wish-ceremony-stage">
+              <img class="wish-ceremony-bg" src="./assets/realm-art/pond.jpg" alt="玄岩镜水莲池" loading="lazy" decoding="async" />
+              <div class="wish-ceremony-quote" id="wishCeremonyQuote"></div>
+              <div class="wish-ceremony-lantern-wrap" id="wishCeremonyLantern">
+                <img src="./assets/offering-lantern-3d.png" alt="3D 许愿金莲灯" loading="lazy" decoding="async" draggable="false" />
+                <span class="wish-water-reflect"></span>
+              </div>
+            </div>
+            <p class="wish-ceremony-status" id="wishCeremonyStatus">
+              正将您的朱印愿笺安放于流金莲灯中，缓缓推入镜水……
+            </p>
+            <button class="gold-btn ghost" id="finishWishCeremonyBtn" type="button" style="width: 100%; margin-top: 10px;">
+              合十回池 · 静观金莲远去
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗 5：我的愿卷 -->
+      <div class="modal-backdrop" id="wishScrollModal">
+        <div class="dialog-card">
+          <div class="dialog-head">
+            <h3>我的祈愿长卷</h3>
+            <button class="close-btn" data-close="wishScrollModal" type="button">×</button>
+          </div>
+          <div id="wishScrollList"></div>
+        </div>
+      </div>
+
+      <!-- 弹窗 6：镜水金莲详情 -->
+      <div class="modal-backdrop" id="lanternDetailModal">
+        <div class="dialog-card" style="max-width: 380px;">
+          <div class="dialog-head">
+            <h3 id="lanternDetailTitle">镜水金莲</h3>
+            <button class="close-btn" data-close="lanternDetailModal" type="button">×</button>
+          </div>
+          <div id="lanternDetailBody"></div>
+        </div>
+      </div>
+
+      <!-- 弹窗 7：《妙法莲华经》全典总览百科（七卷结构、迹本二门、法华七喻、二十八品导读） -->
+      <div class="modal-backdrop" id="sutraEncyclopediaModal">
+        <div class="dialog-card wide">
+          <div class="dialog-head">
+            <h3>《妙法蓮華經》全典總覽與義理綱要</h3>
+            <button class="close-btn" data-close="sutraEncyclopediaModal" type="button">×</button>
+          </div>
+          <div id="sutraEncyclopediaBody"></div>
+        </div>
+      </div>
+
+      <!-- 弹窗 8：我的藏经匣 -->
+      <div class="modal-backdrop" id="collectionModal">
+        <div class="dialog-card">
+          <div class="dialog-head">
+            <h3>我的藏经匣（手写经卷与灵签）</h3>
+            <button class="close-btn" data-close="collectionModal" type="button">×</button>
+          </div>
+          <div id="collectionList"></div>
+          <button class="gold-btn primary" id="collectionStartCopyBtn" type="button" hidden>去抄一段</button>
+        </div>
+      </div>
+      <!-- 弹窗 9：沉浸式 3D 拉木撞钟仪式台 -->
+      <div class="modal-backdrop" id="bellRitualModal">
+        <div class="ritual-scene-card">
+          <div class="ritual-scene-stage" id="bellSceneStage">
+            <img class="ritual-scene-img" id="bellSceneImg" src="./assets/realm-art/gate-bell.jpg" alt="苍松古门钟亭里的青铜钟与木撞" loading="lazy" decoding="async" />
+            <canvas class="spring-water-canvas" id="bellAtmosphereCanvas"></canvas>
+            <button
+              class="close-btn"
+              data-close="bellRitualModal"
+              type="button"
+              style="position: absolute; top: 12px; right: 12px; z-index: 5; background: rgba(10,12,14,0.72);"
+            >×</button>
+          </div>
+          <div class="ritual-scene-footer">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <strong style="font-size: 15px; color: var(--gold-bright); letter-spacing: 2.5px;">古刹青铜洪钟 · 拉木撞钟</strong>
+              <span style="font-size: 11.5px; color: var(--text-mist); letter-spacing: 1px;" id="bellModalVerse">闻钟声，烦恼轻；智慧长，菩提生。</span>
+            </div>
+            <div class="tension-track"><div class="tension-fill" id="bellTensionFill"></div></div>
+            <button class="gold-btn primary" id="pullBellRamBtn" type="button" style="width: 100%;">
+              按住拉动撞木蓄力 · 松手撞响洪钟
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗 10：苍松古门山泉 · 三步净手 -->
+      <div class="modal-backdrop" id="springRitualModal">
+        <div class="ritual-scene-card">
+          <div class="ritual-scene-stage">
+            <img class="ritual-scene-img" src="./assets/realm-art/gate-spring.jpg" alt="苍松古门旁的竹笕、山泉石盆与木杓" loading="lazy" decoding="async" />
+            <span class="spring-ripples" id="springRipples" aria-hidden="true"></span>
+            <button
+              class="close-btn"
+              data-close="springRitualModal"
+              type="button"
+              style="position: absolute; top: 12px; right: 12px; z-index: 5; background: rgba(10,12,14,0.72);"
+            >×</button>
+          </div>
+          <div class="ritual-scene-footer">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <strong style="font-size: 15px; color: var(--gold-bright); letter-spacing: 2.5px;">竹笕山泉 · 手水舍净手</strong>
+              <span style="font-size: 11.5px; color: var(--text-mist); letter-spacing: 1px;" id="springModalHint">古刹入殿前，执木杓掬清泉三净身心</span>
+            </div>
+            <div class="spring-steps-row">
+              <div class="spring-step-pill" id="springStep0">一 · 掬水净左手</div>
+              <div class="spring-step-pill" id="springStep1">二 · 换杓净右手</div>
+              <div class="spring-step-pill" id="springStep2">三 · 清泉涤自心</div>
+            </div>
+            <button class="gold-btn primary" id="scoopWaterBtn" type="button" style="width: 100%;">
+              执木杓 · 掬山泉净左手
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- 弹窗 11：居士录名与修行记录管理 -->
+      <div class="modal-backdrop" id="accountModal">
+        <div class="dialog-card" style="max-width: 410px;">
+          <div class="dialog-head">
+            <h3 id="accountModalTitle">居士账户</h3>
+            <button class="close-btn" data-close="accountModal" type="button">×</button>
+          </div>
+
+          <div id="accountLoggedInView" style="display: none;">
+            <div class="account-profile-card">
+              <div class="cinnabar-seal" id="accountSealPreview">听松</div>
+              <div class="account-profile-meta">
+                <strong id="accountUserName">居士</strong>
+                <span id="accountUserRank">第一品 · 初入云山</span>
+                <small id="accountJoinInfo">本地离线保存修行记录</small>
+              </div>
+            </div>
+
+            <div class="account-rank-box">
+              <div class="account-rank-head">
+                <span id="accountMeritLabel">当前静修功德：0</span>
+                <span id="accountNextRankHint">距下一品还差 6</span>
+              </div>
+              <div class="account-rank-track">
+                <div class="account-rank-fill" id="accountRankFill" style="width: 0%;"></div>
+              </div>
+              <details class="account-rank-guide">
+                <summary>如何静修晋阶 · 九品莲台说明</summary>
+                <div class="account-rank-rules">
+                  <p>日常静修皆可累积功德，自动晋升九品：</p>
+                  <ul>
+                    <li>礼佛一拜 <b>+1</b> · 燃香清供 <b>+1</b> · 捧莲许愿 <b>+1</b> · 撞响洪钟 <b>+1</b></li>
+                    <li>点亮长明灯 <b>+2</b> · 抄经钤印 <b>+2</b> · 盘坐静修每分钟 <b>+2</b></li>
+                    <li>圆满跟诵一整品经文 <b>+5</b></li>
+                  </ul>
+                  <div class="account-rank-ladder" id="accountRankLadder"></div>
+                </div>
+              </details>
+            </div>
+            <div class="account-stats-strip">
+              <div><strong id="accStatWorship">0</strong><span>礼佛</span></div>
+              <div><strong id="accStatIncense">0</strong><span>敬香</span></div>
+              <div><strong id="accStatWishes">0</strong><span>许愿</span></div>
+              <div><strong id="accStatCopies">0</strong><span>抄经</span></div>
+            </div>
+            <div class="account-btn-stack">
+              <button class="gold-btn primary" id="accountGoHutBtn" type="button">进入居士静室（苍松崖舍）</button>
+              <button class="gold-btn ghost" id="accountEditBtn" type="button">修改法号与朱砂私印</button>
+              <button class="gold-btn ghost account-logout-btn" id="accountLogoutBtn" type="button">退出当前居士登录</button>
+            </div>
+          </div>
+
+          <div id="accountLoginForm" style="display: none;">
+            <p class="account-login-tip">录名会沿用此浏览器中的游客记录。修改雅号或私印只会更新署名，记录仍保存在此浏览器。</p>
+            <div class="input-row" style="margin: 12px 0;">
+              <input type="text" class="zen-input" id="accountNameInput" maxlength="8" placeholder="请输入您的雅号或居士名" />
+              <button class="gold-btn ghost" id="accountRandomNameBtn" type="button" style="padding: 8px 14px; font-size: 12px;">赐名</button>
+            </div>
+            <div class="account-seal-row">
+              <span>择一枚随身朱砂印</span>
+              <div class="seal-options">
+                <div class="seal-choice active" data-acc-seal="solid">
+                  <div class="cinnabar-seal" id="accSealSolid">听松</div>
+                </div>
+                <div class="seal-choice" data-acc-seal="hollow">
+                  <div class="cinnabar-seal hollow" id="accSealHollow">听松</div>
+                </div>
+              </div>
+            </div>
+            <div class="account-btn-stack" style="margin-top: 14px;">
+              <button class="gold-btn primary" id="accountSubmitBtn" type="button">钤印登录</button>
+              <button class="gold-btn ghost" id="accountCancelEditBtn" type="button" style="display: none;">返回账户页</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="./js/app.js?v=79"></script>
+</body>
+</html>

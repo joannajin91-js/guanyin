@@ -1,0 +1,25 @@
+{
+  "name": "观自在境 · 东方实景静修道场",
+  "short_name": "观自在境",
+  "description": "东方实景静心、礼佛燃香、供灯许愿、诵抄法华与第三人称行愿道场",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121412",
+  "theme_color": "#121412",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

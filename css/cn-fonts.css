@@ -1,0 +1,9 @@
+/* 国内网络字体兜底：不依赖 Google Fonts，全部走系统中文字体 */
+:root {
+  --font-serif: "Songti SC", "STSong", "SimSun", "宋体", "Source Han Serif SC",
+    "Noto Serif CJK SC", "Songti TC", Georgia, "Times New Roman", serif;
+  --font-handwrite: "Kaiti SC", "STKaiti", "KaiTi", "楷体", "Kaiti TC",
+    "LXGW WenKai TC", "Songti SC", "SimSun", "Sutra Han Fallback", serif;
+  --font-sutra-active: "Kaiti SC", "STKaiti", "KaiTi", "楷体", "Kaiti TC",
+    "LXGW WenKai TC", "Songti SC", "SimSun", "Sutra Han Fallback", serif;
+}

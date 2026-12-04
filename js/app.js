@@ -1,0 +1,3321 @@
+import {
+  REALMS,
+  LOTUS_SUTRA_OVERVIEW,
+  CHAPTER_SUMMARIES,
+  SUTRA_FONTS,
+  PANORAMA_WAYPOINTS,
+  BELL_VERSES,
+  getCurrentShichen,
+  DHARMA_NAMES,
+  INCENSE_TYPES,
+  OFFERING_TYPES,
+  BOW_STEPS,
+  ORACLE_SLIPS,
+  WISH_CATEGORIES,
+  AMBIENT_COMMUNITY_WISHES,
+  INITIAL_WALL_LAMPS,
+  GUQIN_STRINGS,
+  CULTIVATION_REALMS,
+  getCultivationProgress,
+  getCultivationRealm,
+} from './data.js?v=29';
+import { assetUrl } from './config.js?v=1';
+import { buildChantTiming, placeChantAnchor } from './chant-timing.js?v=1';
+import { buildSutraIndex, searchSutra, splitSutraParagraph, sutraSnippet } from './sutra-search.js?v=1';
+import {
+  loadState,
+  saveState,
+  formatDate,
+  formatClock,
+  getSealText,
+  vibrate,
+} from './store.js?v=2';
+import { zenAudio } from './audio.js?v=29';
+import {
+  MistAndBellCanvas,
+  ObsidianLotusCanvas,
+  StoneRimlightCanvas,
+  SutraScrollCopyCanvas,
+} from './world-canvas.js?v=45';
+
+const phoneViewport = window.matchMedia('(max-width: 640px)');
+
+// 两侧的金屑位置固定，大小与角度错落，每一拜逐层添入。
+const SANCTUARY_GOLD_FLECKS = [
+  // [横向百分比, 纵向百分比, 粒径, 角度]
+  [28, 48, 4.5, -21], [73, 43, 4, 18],
+  [16, 36, 4, 34], [32, 65, 3.2, 16], [21, 55, 3, -36],
+  [78, 58, 5, -14], [86, 34, 3.3, 31], [68, 28, 3, -41],
+  [9, 46, 4, 12], [20, 23, 5.2, -16], [35, 31, 3.2, 46],
+  [11, 68, 3.2, -24], [26, 78, 4, 25], [89, 66, 3.5, 14],
+  [94, 49, 4.2, -32], [81, 22, 5, 23], [72, 75, 3.4, -19],
+  [13, 27, 2.5, 27], [24, 36, 3.2, -43], [29, 56, 2.3, 17],
+  [35, 59, 3, -9], [17, 63, 2.5, 36], [24, 70, 2.7, -26],
+  [33, 80, 2.2, 39], [19, 83, 3, 12], [10, 77, 2.2, -20],
+  [6, 58, 2.4, 28], [16, 46, 3.1, -17], [31, 23, 2.6, 35],
+  [67, 38, 2.6, 41], [76, 31, 3.1, -22], [89, 24, 2.3, 19],
+  [82, 44, 2.4, -33], [91, 56, 3, 13], [79, 68, 2.2, 29],
+  [85, 76, 2.8, -42], [70, 85, 2.4, 37], [94, 80, 2.6, 16],
+];
+
+class GuanyinWorldApp {
+  constructor() {
+    this.state = loadState();
+    this._lastRankLevel = getCultivationProgress(this._calcMeritScore()).current.level;
+    this.realmIdx = 0;
+    this.hallCamIdx = 0;
+    this.bowStepIdx = 0;
+    this.weatherId = 'mist';
+    this.mobilePreview = false;
+    this.transitioning = false;
+
+    // 《妙法莲华经》全书七卷二十八品数据（首次进入诵经堂/抄经室/经义百科时按需懒加载）
+    this.lotusSutra = null;
+    this._sutraLoadPromise = null;
+    this._chantLoadTimer = null;
+    this.currentPinNo = 25;
+    this.chantDialect = 'mandarin_ai';
+    this.aiChanting = false;
+    this.aiUtterance = null;
+    this.aiGlideRaf = null;
+    this.aiVoice = null;
+    this.chapterWindow = { start: 0, end: 1 };
+    this.sentences = []; // [{ text, chars, charWeights, startRatio, endRatio, el }]
+    this.activeSentIdx = 0;
+    this.activeCharIdx = -1;
+    this.subtitleRaf = null;
+
+    // 抄经室选品与段落
+    this.copyPinNo = 25;
+    this.copyParaIdx = 0;
+    this.copySentenceIdx = null;
+    this.copyPageIdx = 0;
+    this.currentFontId = 'handwrite';
+
+    this.selectedIncense = this.state.incenseType || INCENSE_TYPES[0].id;
+    this.selectedOfferings = new Set(
+      this.state.activeOfferings && this.state.activeOfferings.length > 0
+        ? this.state.activeOfferings
+        : ['water']
+    );
+    this.selectedWishTag = WISH_CATEGORIES[0].label;
+
+    this.toastTimer = null;
+    this.bellBannerTimer = null;
+    this.meditating = false;
+    this.meditateSeconds = 0;
+    this.meditateTimer = null;
+    this.autoMuyuTimer = null;
+    this.lampWallPage = 0; // 万佛长明灯墙翻页（每壁24龛，无限扩殿）
+    this.bowTimer = null;
+
+    this._initCanvases();
+    this._initFirstGestureSoundUnlock();
+    this._initParallax();
+    this._initTopHud();
+    this._initRegistryFlow();
+    this._initPilgrimageAxis();
+    this._initRealmSwipe();
+    this._initPanoramaLayer();
+    this._initGateLayer();
+    this._initPondLayer();
+    this._initSanctuaryLayer();
+    this._initChantHallLayer();
+    this._initCopyRoomLayer();
+    this._initHutLayer();
+    this._initModals();
+    this._initVisibilityLifecycle();
+    this._initGlobalKeyboardShortcuts();
+
+    this._applyRealmState(0);
+    this._syncUserUI();
+
+    // 若上次已敬香或供奉，进殿即可见到三炷燃香与 3D 佛前供品
+    if (this.state.incenseLit) {
+      this._renderPhysicalIncense(true, this.selectedIncense);
+    }
+    if (this.state.activeOfferings && this.state.activeOfferings.length > 0) {
+      this._renderAltarOfferings(this.state.activeOfferings);
+    }
+
+    window.addEventListener('resize', () => this._resizeAllCanvases());
+  }
+
+  _initCanvases() {
+    this.mistCanvas = new MistAndBellCanvas(document.getElementById('mistAndBellCanvas'));
+    this.mistCanvas.start();
+
+    this.lotusCanvas = new ObsidianLotusCanvas(
+      document.getElementById('obsidianLotusCanvas'),
+      (lantern) => this._openLanternDetail(lantern)
+    );
+
+    // 传入获取三炷真香红火顶端屏幕坐标的函数，让青烟从真实香头精准升起！
+    this.stoneCanvas = new StoneRimlightCanvas(
+      document.getElementById('stoneRimlightCanvas'),
+      () => this._getPhysicalEmberCoords()
+    );
+
+    this.copyCanvas = new SutraScrollCopyCanvas(
+      document.getElementById('sutraScrollCopyCanvas'),
+      document.getElementById('copyCharPad'),
+      {
+        onCommitChar: () => {
+          zenAudio.playPaperStroke();
+          vibrate(8);
+        },
+        onProgressChange: ({ done, total, index, char, completedStrokes, strokeCount, loading, error }) => {
+          const tag = document.getElementById('copyCurrentCharTag');
+          const action = document.getElementById('commitCopyCharBtn');
+          const reset = document.getElementById('redoCopyCharBtn');
+          tag.textContent = char
+            ? `「${char}」 · ${index + 1}/${total} 字${strokeCount ? ` · ${completedStrokes}/${strokeCount} 笔` : ''}`
+            : `全节 ${done}/${total} 字已落卷`;
+          const status = document.getElementById('copyBrushStatus');
+          status.textContent = error ? '笔画加载失败，可点「重试」'
+            : loading ? '正在展开字帖…'
+            : char && !strokeCount ? '此字可自由临写'
+            : char && completedStrokes === strokeCount ? '此字已完成，可重写此字'
+            : '';
+          action.textContent = error ? '重试' : strokeCount || loading ? '落一笔' : '落字入卷';
+          action.disabled = loading || !char || (strokeCount > 0 && completedStrokes === strokeCount);
+          reset.disabled = loading || !char;
+          if (this.copyCanvas && this.copyPassageKey && !this.restoringCopy) {
+            this._saveCopyDraft();
+          }
+        },
+      }
+    );
+    this.threeWorld = null;
+  }
+
+  _getPhysicalEmberCoords() {
+    const canvasEl = document.getElementById('stoneRimlightCanvas');
+    if (!canvasEl) return [];
+    const cRect = canvasEl.getBoundingClientRect();
+    const tips = [];
+    ['emberTip0', 'emberTip1', 'emberTip2'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0) {
+          tips.push({
+            x: r.left - cRect.left + r.width * 0.5,
+            y: r.top - cRect.top + r.height * 0.5,
+          });
+        }
+      }
+    });
+    return tips;
+  }
+
+  /**
+   * 浏览器音频解锁：兼容 iOS Safari / 微信 / 桌面端，首次触碰或点击立刻在 0.2 秒内出声
+   */
+  _initFirstGestureSoundUnlock() {
+    const unlock = () => {
+      if (!document.getElementById('registryModal').classList.contains('hidden')) return;
+      if (zenAudio.muted) return;
+      zenAudio.startTempleAmbience();
+      zenAudio.ensureUnlockedAndPlaying();
+      // 仅在 AudioContext 真正进入 running 状态后才移除监听，避免 iOS 首次 pointerdown 未解锁就丢弃后续 click/touchend
+      if (zenAudio.ctx && zenAudio.ctx.state === 'running') {
+        ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach((ev) => {
+          window.removeEventListener(ev, unlock, true);
+        });
+      }
+    };
+    ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach((ev) => {
+      window.addEventListener(ev, unlock, { capture: true, passive: true });
+    });
+  }
+
+  /**
+   * 切后台/锁屏省电生命周期：暂停所有 Canvas 60fps 动画与环境音，切回前台平滑恢复
+   */
+  _initVisibilityLifecycle() {
+    const suspend = () => {
+      this._pauseChant('已暂停 · 返回后可继续跟诵');
+      zenAudio.suspendForBackground();
+    };
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('pageshow', () => {
+      if (!document.hidden) zenAudio.resumeFromBackground();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.mistCanvas?.stop();
+        this.lotusCanvas?.stop();
+        this.stoneCanvas?.stop();
+        suspend();
+      } else {
+        zenAudio.resumeFromBackground();
+        const realm = REALMS[this.realmIdx];
+        if (realm) {
+          this.mistCanvas?.setMode(realm.id);
+          this.mistCanvas?.start();
+          if (realm.id === 'pond') {
+            this.lotusCanvas?.start();
+          } else if (realm.id === 'sanctuary') {
+            this.stoneCanvas?.start();
+          }
+        }
+      }
+    });
+  }
+
+  /**
+   * 全局键盘无障碍支持：按 Esc 关闭当前打开的仪式或经义弹窗
+   */
+  _initGlobalKeyboardShortcuts() {
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const drawer = document.getElementById('sanctuaryNavDrawer');
+      if (drawer && drawer.classList.contains('open')) {
+        document.getElementById('closeNavDrawerBtn').click();
+        document.getElementById('hudMenuBtn').focus();
+        return;
+      }
+      const openModal = document.querySelector('.modal-backdrop.open');
+      if (openModal) {
+        const closeBtn = openModal.querySelector('.close-btn');
+        if (closeBtn) {
+          closeBtn.click();
+        } else {
+          openModal.classList.remove('open');
+        }
+      }
+    });
+  }
+
+  _resizeAllCanvases() {
+    this.mistCanvas.resize();
+    this.lotusCanvas.resize();
+    this.stoneCanvas.resize();
+    if (this.threeWorld) this.threeWorld.resize();
+    this._revealCurrentRealm();
+    if (this.realmIdx === 2) {
+      this._refreshPondLanterns();
+    }
+  }
+
+  _initParallax() {
+    // 保持七重道场实景背景沉稳静止，不随鼠标或手写笔迹晃动倾斜
+    document.querySelectorAll('.photo-backdrop[data-parallax]').forEach((el) => {
+      el.style.transform = 'none';
+    });
+  }
+
+  _updateSanctuaryBackdrop(nx = 0, ny = 0) {
+    const bd = document.getElementById('sanctuaryBackdrop');
+    if (!bd) return;
+    bd.classList.toggle('hall-alt', this.hallCamIdx === 1);
+    const originalCloseup = this.hallCamIdx === 2;
+    const goldCloseup = this.hallCamIdx === 3;
+    bd.classList.toggle('hall-closeup', originalCloseup);
+    bd.classList.toggle('hall-gold-closeup', goldCloseup);
+    const sec = document.getElementById('realm-sanctuary');
+    if (sec) sec.classList.toggle('closeup-mode', originalCloseup || goldCloseup);
+
+    if (this.hallCamIdx === 0) {
+      bd.style.transform = `scale(1.03) translate3d(${(-nx * 10).toFixed(1)}px, ${(-ny * 6).toFixed(1)}px, 0) rotateY(${(nx * 1.8).toFixed(2)}deg) rotateX(${(-ny * 1.2).toFixed(2)}deg)`;
+    } else if (this.hallCamIdx === 1) {
+      bd.style.transform = `scale(1.04) translate3d(${(-nx * 10).toFixed(1)}px, ${(-ny * 6).toFixed(1)}px, 0) rotateY(${(nx * 1.8).toFixed(2)}deg) rotateX(${(-ny * 1.2).toFixed(2)}deg)`;
+    } else {
+      bd.style.transform = `scale(1.07) translate3d(${(-nx * 12).toFixed(1)}px, ${(-ny * 8).toFixed(1)}px, 0) rotateY(${(nx * 2.1).toFixed(2)}deg) rotateX(${(-ny * 1.5).toFixed(2)}deg)`;
+    }
+  }
+
+  showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  /* ========================================================================
+     顶部抬头栏（寺院环境音 + 殿堂真人诵经声独立控制）
+     ======================================================================== */
+  _initTopHud() {
+    const vp = document.getElementById('worldViewport');
+    const menuBtn = document.getElementById('hudMenuBtn');
+    const guideBtn = document.getElementById('realmGuideBtn');
+    const drawer = document.getElementById('sanctuaryNavDrawer');
+    const closeDrawerBtn = document.getElementById('closeNavDrawerBtn');
+    const drawerList = document.getElementById('drawerRealmsList');
+    const drawerMuteBtn = document.getElementById('drawerMuteBtn');
+    const drawerMuteState = document.getElementById('drawerMuteState');
+    const drawerAmbienceBtn = document.getElementById('drawerAmbienceBtn');
+    const drawerAmbienceState = document.getElementById('drawerAmbienceState');
+    const drawerViewportBtn = document.getElementById('drawerViewportBtn');
+    const drawerViewportState = document.getElementById('drawerViewportState');
+    const drawerTpLink = document.getElementById('drawerThirdPersonLink');
+
+    const syncDrawerState = () => {
+      if (drawerList) {
+        drawerList.querySelectorAll('.nav-drawer-realm-btn').forEach((btn, i) => {
+          btn.classList.toggle('active', i === this.realmIdx);
+        });
+      }
+      drawerMuteState.textContent = zenAudio.muted ? '已静音' : '未静音';
+      drawerMuteBtn.setAttribute('aria-pressed', String(zenAudio.muted));
+      drawerAmbienceState.textContent = zenAudio.ambienceEnabled ? '开' : '关';
+      drawerAmbienceBtn.setAttribute('aria-pressed', String(zenAudio.ambienceEnabled));
+      if (drawerViewportState) drawerViewportState.textContent = this.mobilePreview || phoneViewport.matches ? '竖屏' : '宽屏全景';
+      const heroPanLabel = document.getElementById('heroPanoramaLabel');
+      if (heroPanLabel) heroPanLabel.textContent = this.mobilePreview ? '宽屏全景' : '竖屏预览';
+      const thirdPersonUrl = this.mobilePreview || phoneViewport.matches ? './third-person/?view=mobile' : './third-person/';
+      drawerTpLink.href = thirdPersonUrl;
+      document.querySelector('.third-person-entry').href = thirdPersonUrl;
+    };
+
+    const setDrawerOpen = (open) => {
+      if (!drawer) return;
+      drawer.classList.toggle('open', open);
+      drawer.setAttribute('aria-hidden', String(!open));
+      if (menuBtn) menuBtn.setAttribute('aria-expanded', String(open));
+      guideBtn.setAttribute('aria-expanded', String(open));
+      drawer.inert = !open;
+      if (open) syncDrawerState();
+    };
+
+    if (drawerList) {
+      drawerList.innerHTML = '';
+      REALMS.forEach((realm, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `nav-drawer-realm-btn ${idx === this.realmIdx ? 'active' : ''}`;
+        btn.innerHTML = `<small>${realm.step}</small><strong>${realm.name}</strong>`;
+        btn.addEventListener('click', () => {
+          setDrawerOpen(false);
+          this.goToRealm(idx);
+        });
+        drawerList.appendChild(btn);
+      });
+    }
+
+    setDrawerOpen(false);
+    guideBtn.addEventListener('click', () => setDrawerOpen(!drawer.classList.contains('open')));
+
+    if (menuBtn && drawer) {
+      menuBtn.addEventListener('click', () => {
+        setDrawerOpen(!drawer.classList.contains('open'));
+      });
+    }
+    if (closeDrawerBtn) {
+      closeDrawerBtn.addEventListener('click', () => setDrawerOpen(false));
+    }
+    if (drawer) {
+      drawer.addEventListener('click', (e) => {
+        if (e.target === drawer) setDrawerOpen(false);
+      });
+    }
+
+    const toggleMobileMode = () => {
+      this.mobilePreview = !this.mobilePreview;
+      vp.classList.toggle('mobile-preview', this.mobilePreview);
+      syncDrawerState();
+      setTimeout(() => this._resizeAllCanvases(), 460);
+    };
+
+    const syncPhoneLayout = () => {
+      if (phoneViewport.matches && this.mobilePreview) toggleMobileMode();
+      else syncDrawerState();
+    };
+    phoneViewport.addEventListener('change', syncPhoneLayout);
+    syncPhoneLayout();
+
+    drawerMuteBtn.addEventListener('click', () => {
+      if (!zenAudio.muted) this._pauseChant('全局静音已开启');
+      const muted = zenAudio.toggleMute();
+      if (!muted) {
+        zenAudio.startTempleAmbience();
+        if (this.realmIdx === 4 && this.chantStatusMessage === '全局静音已开启') {
+          this._setChantStatus('可继续跟诵');
+        }
+      }
+      syncDrawerState();
+      this.showToast(muted ? '所有声音已静音' : '已解除全局静音');
+    });
+
+    drawerAmbienceBtn.addEventListener('click', () => {
+      zenAudio.toggleAmbience();
+      syncDrawerState();
+      this.showToast(zenAudio.ambienceEnabled ? '环境声已开启' : '环境声已关闭');
+    });
+
+    if (drawerViewportBtn) {
+      drawerViewportBtn.addEventListener('click', () => {
+        toggleMobileMode();
+      });
+    }
+
+    const panoramaBtn = document.getElementById('heroPanoramaBtn');
+    if (panoramaBtn) {
+      panoramaBtn.addEventListener('click', toggleMobileMode);
+    }
+
+    const searchBtn = document.getElementById('searchHudBtn');
+    if (searchBtn) {
+      searchBtn.addEventListener('click', () => {
+        this.goToRealm(4, () => {
+          this._setSutraCatalogOpen(true);
+          document.getElementById('sutraSearchInput').focus({ preventScroll: true });
+        });
+      });
+    }
+
+    document.getElementById('userBadgeBtn').addEventListener('click', () => {
+      this._openAccountModal();
+    });
+
+    this._initAccountModal();
+  }
+
+  _initAccountModal() {
+    const nameInput = document.getElementById('accountNameInput');
+    const solidPrev = document.getElementById('accSealSolid');
+    const hollowPrev = document.getElementById('accSealHollow');
+    if (!nameInput) return;
+
+    let chosenSeal = this.state.user?.sealStyle || 'solid';
+
+    const syncSealText = () => {
+      const t = getSealText(nameInput.value || '听松');
+      if (solidPrev) solidPrev.textContent = t;
+      if (hollowPrev) hollowPrev.textContent = t;
+    };
+
+    nameInput.addEventListener('input', syncSealText);
+
+    document.querySelectorAll('[data-acc-seal]').forEach((el) => {
+      el.addEventListener('click', () => {
+        chosenSeal = el.dataset.accSeal;
+        document.querySelectorAll('[data-acc-seal]').forEach((n) => n.classList.toggle('active', n === el));
+      });
+    });
+
+    document.getElementById('accountRandomNameBtn')?.addEventListener('click', () => {
+      nameInput.value = DHARMA_NAMES[Math.floor(Math.random() * DHARMA_NAMES.length)];
+      syncSealText();
+    });
+
+    document.getElementById('accountGoHutBtn')?.addEventListener('click', () => {
+      this._closeModal('accountModal');
+      this.goToRealm(6);
+    });
+
+    document.getElementById('accountEditBtn')?.addEventListener('click', () => {
+      this._showAccountForm(true);
+    });
+
+    document.getElementById('accountCancelEditBtn')?.addEventListener('click', () => {
+      this._openAccountModal();
+    });
+
+    document.getElementById('accountLogoutBtn')?.addEventListener('click', () => {
+      this.state.user = null;
+      saveState(this.state);
+      this._syncUserUI();
+      this._showAccountForm(false);
+      this.showToast('已退出当前居士账号，可重新录名登录');
+    });
+
+    document.getElementById('accountSubmitBtn')?.addEventListener('click', () => {
+      const name = nameInput.value.trim() || DHARMA_NAMES[0];
+      const joinedAt = this.state.user?.joinedAt || Date.now();
+      this.state.user = { name, sealStyle: chosenSeal, joinedAt };
+      saveState(this.state);
+      zenAudio.startTempleAmbience();
+      zenAudio.playSealStamp();
+      this._syncUserUI();
+      this._closeModal('accountModal');
+      this.showToast(`善哉，已以「${name}」钤印登录`);
+    });
+  }
+
+  _showAccountForm(isEditing) {
+    const loggedInView = document.getElementById('accountLoggedInView');
+    const loginForm = document.getElementById('accountLoginForm');
+    const titleEl = document.getElementById('accountModalTitle');
+    const cancelBtn = document.getElementById('accountCancelEditBtn');
+    const submitBtn = document.getElementById('accountSubmitBtn');
+    const nameInput = document.getElementById('accountNameInput');
+
+    if (loggedInView) loggedInView.style.display = 'none';
+    if (loginForm) loginForm.style.display = 'block';
+    if (titleEl) titleEl.textContent = isEditing ? '修改法号与私印' : '居士录名登录';
+    if (cancelBtn) cancelBtn.style.display = isEditing ? 'block' : 'none';
+    if (submitBtn) submitBtn.textContent = isEditing ? '保存度牒修改' : '钤印登录';
+
+    if (nameInput) {
+      nameInput.value = this.state.user?.name || DHARMA_NAMES[Math.floor(Math.random() * DHARMA_NAMES.length)];
+      const sealTxt = getSealText(nameInput.value);
+      const s1 = document.getElementById('accSealSolid');
+      const s2 = document.getElementById('accSealHollow');
+      if (s1) s1.textContent = sealTxt;
+      if (s2) s2.textContent = sealTxt;
+      const style = this.state.user?.sealStyle || 'solid';
+      document.querySelectorAll('[data-acc-seal]').forEach((n) => n.classList.toggle('active', n.dataset.accSeal === style));
+    }
+  }
+
+  _calcMeritScore() {
+    const s = this.state.stats || {};
+    return (
+      (s.worships || 0) +
+      (s.incenses || 0) +
+      (s.bells || 0) +
+      (this.state.wishes?.length || 0) +
+      (this.state.userLamps?.length || 0) * 2 +
+      (this.state.copies?.length || 0) * 2 +
+      (s.meditateMins || 0) * 2 +
+      (s.chantsCompleted || 0) * 5
+    );
+  }
+
+  _openAccountModal() {
+    const u = this.state.user;
+    if (!u) {
+      this._showAccountForm(false);
+      this._openModal('accountModal');
+      return;
+    }
+
+    const prog = getCultivationProgress(this._calcMeritScore());
+
+    document.getElementById('accountModalTitle').textContent = '居士账户与度牒';
+    document.getElementById('accountLoggedInView').style.display = 'block';
+    document.getElementById('accountLoginForm').style.display = 'none';
+    document.getElementById('accountUserName').textContent = u.name;
+    document.getElementById('accountUserRank').textContent = prog.current.title;
+    document.getElementById('accountJoinInfo').textContent = `结缘于 ${formatDate(u.joinedAt)}`;
+    const sealEl = document.getElementById('accountSealPreview');
+    sealEl.textContent = getSealText(u.name);
+    sealEl.classList.toggle('hollow', u.sealStyle === 'hollow');
+
+    document.getElementById('accountMeritLabel').textContent = `当前静修功德：${prog.score}`;
+    document.getElementById('accountNextRankHint').textContent = prog.next
+      ? `距「${prog.next.title.split(' · ')[1]}」还差 ${prog.remaining}`
+      : '已臻第九品圆满';
+    document.getElementById('accountRankFill').style.width = `${prog.pct}%`;
+
+    const ladderEl = document.getElementById('accountRankLadder');
+    if (ladderEl) {
+      ladderEl.innerHTML = CULTIVATION_REALMS.map((r) => {
+        const reached = prog.score >= r.min;
+        const isCurrent = r.level === prog.current.level;
+        return `<span class="rank-pill ${reached ? 'reached' : ''} ${isCurrent ? 'current' : ''}">${r.title}<em>${r.min}+</em></span>`;
+      }).join('');
+    }
+
+    document.getElementById('accStatWorship').textContent = this.state.stats.worships;
+    document.getElementById('accStatIncense').textContent = this.state.stats.incenses;
+    document.getElementById('accStatWishes').textContent = this.state.wishes.length;
+    document.getElementById('accStatCopies').textContent = this.state.copies.length;
+
+    this._openModal('accountModal');
+  }
+
+  /* ========================================================================
+     度牒注册（点击即开启真实寺院环境音与真人开经偈梵呗）
+     ======================================================================== */
+  _initRegistryFlow() {
+    const modal = document.getElementById('registryModal');
+    const nameInput = document.getElementById('dharmaNameInput');
+    const solidPrev = document.getElementById('sealPreviewSolid');
+    const hollowPrev = document.getElementById('sealPreviewHollow');
+    let chosenSeal = 'solid';
+    const sound = document.getElementById('registrySound');
+    sound.checked = !zenAudio.muted;
+
+    const enter = () => {
+      this.state.hasEntered = true;
+      saveState(this.state);
+      if (sound.checked === zenAudio.muted) zenAudio.toggleMute();
+      if (!zenAudio.muted) zenAudio.startTempleAmbience();
+      modal.classList.add('hidden');
+      modal.inert = true;
+      this._syncUserUI();
+      document.getElementById('nextRealmBtn').focus({ preventScroll: true, focusVisible: false });
+    };
+    document.getElementById('guestEnterBtn').addEventListener('click', enter);
+
+    const defaultName = DHARMA_NAMES[Math.floor(Math.random() * DHARMA_NAMES.length)];
+    nameInput.value = defaultName;
+
+    const syncPreview = () => {
+      const txt = getSealText(nameInput.value || '听松');
+      solidPrev.textContent = txt;
+      hollowPrev.textContent = txt;
+    };
+    syncPreview();
+    nameInput.addEventListener('input', syncPreview);
+
+    document.getElementById('randomNameBtn').addEventListener('click', () => {
+      nameInput.value = DHARMA_NAMES[Math.floor(Math.random() * DHARMA_NAMES.length)];
+      syncPreview();
+    });
+
+    document.querySelectorAll('.seal-choice').forEach((el) => {
+      el.addEventListener('click', () => {
+        document.querySelectorAll('.seal-choice').forEach((c) => c.classList.remove('active'));
+        el.classList.add('active');
+        chosenSeal = el.dataset.seal;
+      });
+    });
+
+    document.getElementById('confirmRegisterBtn').addEventListener('click', () => {
+      const name = nameInput.value.trim() || defaultName;
+      this.state.user = { name, sealStyle: chosenSeal, joinedAt: Date.now() };
+      if (this.state.wishes.length === 0) {
+        this.state.wishes.push({
+          id: 'w_init',
+          tag: '内心澄明',
+          text: '初入苍山道场，愿心无挂碍，所念之人皆平安顺遂。',
+          createdAt: Date.now(),
+          fulfilled: false,
+          gratitude: '',
+        });
+      }
+      enter();
+      zenAudio.playSealStamp();
+      setTimeout(() => zenAudio.playSingingBowl(216, 4.2), 180);
+    });
+
+    const syncEntrance = () => {
+      // 手机直接浏览，雅号和私印仍可从居士账户设置。
+      const show = !phoneViewport.matches && !this.state.user && !this.state.hasEntered;
+      modal.inert = !show;
+      modal.classList.toggle('hidden', !show);
+    };
+    phoneViewport.addEventListener('change', syncEntrance);
+    syncEntrance();
+  }
+
+  /* ========================================================================
+     由外及内「七重道场」穿梭引擎
+     ======================================================================== */
+  _initPilgrimageAxis() {
+    const axis = document.getElementById('realmAxis');
+    axis.innerHTML = '';
+    const numerals = ['一', '二', '三', '四', '五', '六', '七'];
+
+    REALMS.forEach((r, idx) => {
+      if (idx > 0) {
+        const conn = document.createElement('span');
+        conn.className = 'axis-connector';
+        axis.appendChild(conn);
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `axis-node ${idx === 0 ? 'active' : ''}`;
+      btn.textContent = `${numerals[idx]}·${r.shortName}`;
+      btn.addEventListener('click', () => this.goToRealm(idx));
+      axis.appendChild(btn);
+    });
+
+    const prevRealmBtn = document.getElementById('prevRealmBtn');
+    if (prevRealmBtn) prevRealmBtn.addEventListener('click', () => {
+      if (this.realmIdx > 0) this.goToRealm(this.realmIdx - 1);
+    });
+    document.getElementById('nextRealmBtn').addEventListener('click', () => {
+      if (this.realmIdx < REALMS.length - 1) this.goToRealm(this.realmIdx + 1);
+    });
+  }
+
+  _initRealmSwipe() {
+    const viewport = document.getElementById('worldViewport');
+    const stage = document.getElementById('realmsStage');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const controls = 'input, select, textarea, summary, [contenteditable], '
+      + '#sutraScrollCopyCanvas, #copyCharPad, .sutra-catalog-panel, .chant-audio-bar, .guqin-strings, .bow-center-wrap';
+    const scrollAreas = '.chant-room-layout, .copy-desk-panel, .hut-layout-grid';
+    let swipe = null;
+    let suppressClick = false;
+
+    const reset = () => {
+      const pointerId = swipe?.pointerId;
+      swipe = null;
+      stage.classList.remove('realm-dragging');
+      stage.style.removeProperty('--realm-swipe-offset');
+      if (pointerId !== undefined && viewport.hasPointerCapture(pointerId)) {
+        viewport.releasePointerCapture(pointerId);
+      }
+    };
+
+    const begin = (target, point, isTouch) => {
+      reset();
+      suppressClick = false;
+      if ((!phoneViewport.matches && !this.mobilePreview) || this.transitioning) return;
+      if (!target.closest('#realmsStage, .pilgrimage-dock') || target.closest(controls)) return;
+      if (!isTouch && target.closest('.chant-sutra-scroll')) return;
+
+      const bounds = viewport.getBoundingClientRect();
+      if (isTouch && (point.clientX - bounds.left < 20 || bounds.right - point.clientX < 20)) return;
+
+      swipe = {
+        startX: point.clientX,
+        startY: point.clientY,
+        pointerId: isTouch ? undefined : point.pointerId,
+        touchId: isTouch ? point.identifier : undefined,
+        threshold: Math.max(32, Math.min(48, bounds.width * .1)),
+        allowVertical: !target.closest(scrollAreas),
+        axis: null,
+      };
+    };
+
+    const move = (point, event) => {
+      const dx = point.clientX - swipe.startX;
+      const dy = point.clientY - swipe.startY;
+      const x = Math.abs(dx);
+      const y = Math.abs(dy);
+
+      // 在场景区先保留触摸序列；阅读、目录和书写表面仍使用各自的滚动或笔迹。
+      if (swipe.touchId !== undefined && (swipe.allowVertical || swipe.axis === 'x') && event.cancelable) {
+        event.preventDefault();
+      }
+
+      if (!swipe.axis) {
+        if (x >= 8 && x >= y * 1.25) swipe.axis = 'x';
+        else if (y >= 8 && y >= x * 1.25) {
+          if (!swipe.allowVertical) {
+            reset();
+            return;
+          }
+          swipe.axis = 'y';
+        }
+        if (!swipe.axis) return;
+        suppressClick = true;
+        if (swipe.pointerId !== undefined) viewport.setPointerCapture(swipe.pointerId);
+        else if (!swipe.allowVertical && event.cancelable) event.preventDefault();
+      }
+
+      if (!reduceMotion.matches) {
+        const movement = swipe.axis === 'x' ? dx : dy;
+        const edge = (movement > 0 && this.realmIdx === 0)
+          || (movement < 0 && this.realmIdx === REALMS.length - 1);
+        const offset = Math.max(-90, Math.min(90, movement * (edge ? .17 : .63)));
+        stage.classList.add('realm-dragging');
+        stage.style.setProperty('--realm-swipe-offset', swipe.axis === 'x' ? `${offset}px 0` : `0 ${offset}px`);
+      }
+    };
+
+    const finish = (point) => {
+      const dx = point.clientX - swipe.startX;
+      const dy = point.clientY - swipe.startY;
+      const movement = swipe.axis === 'y' ? dy : dx;
+      const crossMovement = swipe.axis === 'y' ? dx : dy;
+      const shouldSwitch = swipe.axis && Math.abs(movement) >= swipe.threshold
+        && Math.abs(movement) >= Math.abs(crossMovement) * 1.25;
+      reset();
+      if (shouldSwitch) this.goToRealm(this.realmIdx + (movement < 0 ? 1 : -1));
+    };
+
+    const matchingTouch = (touches) => Array.from(touches).find((point) => point.identifier === swipe.touchId);
+    viewport.addEventListener('touchstart', (event) => {
+      if (event.touches.length !== 1) {
+        reset();
+        return;
+      }
+      begin(event.target, event.touches[0], true);
+    }, { passive: true });
+
+    viewport.addEventListener('touchmove', (event) => {
+      if (swipe?.touchId === undefined || event.touches.length !== 1) return;
+      const point = matchingTouch(event.touches);
+      if (point) move(point, event);
+    }, { passive: false });
+
+    window.addEventListener('touchend', (event) => {
+      if (swipe?.touchId === undefined) return;
+      const point = matchingTouch(event.changedTouches);
+      if (point) finish(point);
+    });
+    window.addEventListener('touchcancel', reset);
+
+    // 桌面竖屏预览使用鼠标拖动，真机分支不依赖浏览器是否继续派发 pointermove。
+    viewport.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' && event.button === 0) begin(event.target, event, false);
+    });
+    viewport.addEventListener('pointermove', (event) => {
+      if (event.pointerId === swipe?.pointerId) move(event, event);
+    });
+    window.addEventListener('pointerup', (event) => {
+      if (event.pointerId === swipe?.pointerId) finish(event);
+    });
+    const cancelPointer = (event) => {
+      if (event.pointerId === swipe?.pointerId) reset();
+    };
+    viewport.addEventListener('lostpointercapture', cancelPointer);
+    window.addEventListener('pointercancel', cancelPointer);
+    window.addEventListener('blur', reset);
+
+    viewport.addEventListener('click', (event) => {
+      if (!suppressClick || event.detail === 0) return;
+      suppressClick = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  }
+
+  _revealCurrentRealm() {
+    const axis = document.getElementById('realmAxis');
+    const current = axis.querySelector('[aria-current="step"]');
+    if (!current || axis.scrollWidth <= axis.clientWidth) return;
+
+    const axisBounds = axis.getBoundingClientRect();
+    const currentBounds = current.getBoundingClientRect();
+    const left = axis.scrollLeft + currentBounds.left - axisBounds.left;
+    axis.scrollLeft = left - (axis.clientWidth - currentBounds.width) / 2;
+  }
+
+  goToRealm(targetIdx, onArrival) {
+    if (targetIdx < 0 || targetIdx >= REALMS.length) return;
+    if (this.transitioning) {
+      this.pendingRealmAction = () => this.goToRealm(targetIdx, onArrival);
+      return;
+    }
+    if (targetIdx === this.realmIdx) {
+      onArrival?.();
+      return;
+    }
+
+    if (!zenAudio.muted) zenAudio.startTempleAmbience();
+    const inward = targetIdx > this.realmIdx;
+    if (REALMS[this.realmIdx].id === 'chant') this._pauseChant('已暂停 · 可继续跟诵');
+    this.transitioning = true;
+
+    const currentRealm = REALMS[this.realmIdx];
+    const currentEl = document.getElementById(`realm-${currentRealm.id}`);
+    const veil = document.getElementById('cloudVeil');
+
+    zenAudio.playRealmTransition(inward);
+    if (this.threeWorld) this.threeWorld.triggerWalkStep();
+    currentEl.classList.add(inward ? 'zooming-in' : 'zooming-out');
+    veil.classList.add('active');
+
+    setTimeout(() => {
+      currentEl.classList.remove('active', 'zooming-in', 'zooming-out');
+      this._applyRealmState(targetIdx);
+      veil.classList.remove('active');
+      this.transitioning = false;
+      onArrival?.();
+      const pending = this.pendingRealmAction;
+      this.pendingRealmAction = null;
+      pending?.();
+    }, 430);
+  }
+
+  _applyRealmState(idx) {
+    this.realmIdx = idx;
+    const realm = REALMS[idx];
+    const shichen = getCurrentShichen();
+
+    const hudStep = document.getElementById('hudRealmStep');
+    const hudName = document.getElementById('hudRealmName');
+    if (hudStep) hudStep.textContent = `${realm.step} · ${shichen.name}`;
+    if (hudName) hudName.textContent = realm.name;
+    if (this.threeWorld) this.threeWorld.setRealm(realm.id);
+
+    // 同步空间声场比例（山林鸟鸣 vs 大殿清净梵呗）
+    zenAudio.setRealmAmbience(realm.id);
+
+    const prevBtn = document.getElementById('prevRealmBtn');
+    const nextBtn = document.getElementById('nextRealmBtn');
+    if (prevBtn) {
+      prevBtn.style.display = realm.prevLabel ? 'inline-flex' : 'none';
+      if (realm.prevLabel) prevBtn.textContent = realm.prevLabel;
+    }
+
+    nextBtn.style.display = realm.nextLabel ? 'inline-flex' : 'none';
+    if (realm.nextLabel) {
+      nextBtn.textContent = idx === 0 ? '入山听钟' : realm.nextLabel;
+    }
+
+    document.querySelectorAll('.axis-node').forEach((node, i) => {
+      node.classList.toggle('active', i === idx);
+      if (i === idx) node.setAttribute('aria-current', 'step');
+      else node.removeAttribute('aria-current');
+    });
+    this._revealCurrentRealm();
+    document.getElementById('realmGuideStep').textContent = `第 ${idx + 1} 重 / 共 ${REALMS.length} 重`;
+
+    REALMS.forEach((realm, i) => {
+      const section = document.getElementById(`realm-${realm.id}`);
+      section.classList.toggle('active', i === idx);
+      section.inert = i !== idx;
+    });
+
+    const mistCanvasEl = document.getElementById('mistAndBellCanvas');
+
+    // 全部七重皆保持背景图固定不动，同时按篇章运行专属流云、日影与风叶灵动氛围
+    mistCanvasEl.style.display = 'block';
+    this.mistCanvas.setMode(realm.id);
+    this.mistCanvas.start();
+
+    if (realm.id === 'panorama' || realm.id === 'gate' || realm.id === 'hut') {
+      this.lotusCanvas.stop();
+      this.stoneCanvas.stop();
+    } else if (realm.id === 'pond') {
+      this.stoneCanvas.stop();
+      this.lotusCanvas.resize();
+      this._refreshPondLanterns();
+      this.lotusCanvas.start();
+    } else if (realm.id === 'sanctuary') {
+      this.lotusCanvas.stop();
+      this.stoneCanvas.resize();
+      this._updateSanctuaryBackdrop(0, 0);
+      this.stoneCanvas.start();
+
+    } else if (realm.id === 'chant') {
+      this.lotusCanvas.stop();
+      this.stoneCanvas.stop();
+      this._ensureLotusSutraLoaded();
+    } else if (realm.id === 'copy') {
+      this.lotusCanvas.stop();
+      this.stoneCanvas.stop();
+      this._ensureLotusSutraLoaded();
+      this.copyCanvas.loadBrushInk();
+      this.copyCanvas.redraw();
+    }
+
+
+    if (realm.id === 'hut') {
+      this._syncUserUI();
+    }
+  }
+
+  /* ========================================================================
+     按需懒加载《妙法莲华经》七卷二十八品全典（首屏零阻塞，首次进入诵/抄经堂加载并缓存）
+     ======================================================================== */
+  _ensureLotusSutraLoaded() {
+    if (this.lotusSutra) return Promise.resolve(this.lotusSutra);
+    if (this._sutraLoadPromise) return this._sutraLoadPromise;
+    this._sutraLoadPromise = this._loadFullLotusSutra();
+    return this._sutraLoadPromise;
+  }
+
+  async _loadFullLotusSutra() {
+    try {
+      const resp = await fetch(assetUrl('data/miaofa-lianhua-jing.json?v=15'));
+      this.lotusSutra = await resp.json();
+      document.getElementById('sutraStatsBadge').textContent =
+        `全七卷 · 二十八品 · 共 ${this.lotusSutra.totalChars.toLocaleString()} 字`;
+
+      this.sutraIndex = buildSutraIndex(this.lotusSutra.chapters);
+      this._selectChantChapter(25, null, { remember: false });
+      this._populateCopyRoomSelector();
+      this._renderEncyclopediaModal();
+      return this.lotusSutra;
+    } catch (err) {
+      this._sutraLoadPromise = null;
+      console.error('Failed to load Lotus Sutra JSON:', err);
+      this.showToast('经文典籍加载稍缓，请稍后重试');
+      return null;
+    }
+  }
+
+  /* ========================================================================
+     第一、二、三重交互
+     ======================================================================== */
+  _initPanoramaLayer() {
+    const box = document.getElementById('waypointsOverlay');
+    const realmIdToIdx = Object.fromEntries(REALMS.map((r, i) => [r.id, i]));
+
+    // 绑定门面主界面的极简直达入口
+    document.querySelectorAll('[data-goto-realm]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.gotoRealm);
+        if (Number.isFinite(idx)) this.goToRealm(idx);
+      });
+    });
+
+    PANORAMA_WAYPOINTS.forEach((wp) => {
+      const pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'waypoint-pin';
+      pin.style.left = `${wp.xPct}%`;
+      pin.style.top = `${wp.yPct}%`;
+      pin.innerHTML = `
+        <span class="waypoint-dot" aria-hidden="true"></span>
+        <span class="waypoint-card">
+          <small>${wp.tag}</small>
+          <strong>${wp.title}</strong>
+        </span>
+      `;
+      pin.addEventListener('click', () => {
+        const idx = realmIdToIdx[wp.realmId];
+        if (typeof idx === 'number') this.goToRealm(idx);
+      });
+      box.appendChild(pin);
+    });
+  }
+
+  _initGateLayer() {
+    // 沉浸式古刹钟亭实时动态物理引擎（流雾、灯笼暖晕、声波震颤与檐尘飘落）
+    const bellModalEl = document.getElementById('bellRitualModal');
+    const bellCanvas = document.getElementById('bellAtmosphereCanvas');
+    const bCtx = bellCanvas.getContext('2d');
+    const pullBtn = document.getElementById('pullBellRamBtn');
+    const fillBar = document.getElementById('bellTensionFill');
+    const bellImg = document.getElementById('bellSceneImg');
+    const strikePoint = { x: 0.463, y: 0.587 };
+    let pullTimer = null;
+    let tension = 0;
+    let bellRaf = null;
+    let impactFlash = 0;
+    const bellWaves = [];
+    const rafterDust = [];
+    const pavilionMist = Array.from({ length: 5 }, (_, i) => ({
+      x: 0.55 + i * 0.14,
+      y: 0.45 + (i % 3) * 0.16,
+      r: 95 + i * 24,
+      speed: 0.00018 + i * 0.00004,
+      alpha: 0.06 + (i % 2) * 0.03,
+    }));
+
+    const triggerBellVisualStrike = (force) => {
+      const w = bellCanvas.width || 600;
+      const h = bellCanvas.height || 375;
+      // 精准对准青铜洪钟右下方的圆形莲花撞座
+      const bx = w * strikePoint.x;
+      const by = h * strikePoint.y;
+      impactFlash = 0.85 * force;
+
+      for (let i = 0; i < 3; i++) {
+        setTimeout(() => {
+          bellWaves.push({
+            x: bx,
+            y: by,
+            r: 8 + i * 6,
+            maxR: w * (0.52 + i * 0.12),
+            alpha: (0.48 - i * 0.11) * force,
+            speed: 3.4 - i * 0.45,
+          });
+        }, i * 160);
+      }
+
+      // 钟声震落古木梁上的微细金尘
+      const dustCount = Math.round(18 + force * 18);
+      for (let i = 0; i < dustCount; i++) {
+        rafterDust.push({
+          x: w * (0.14 + Math.random() * 0.42),
+          y: h * (0.06 + Math.random() * 0.28),
+          vx: (Math.random() - 0.5) * 0.25,
+          vy: 0.22 + Math.random() * 0.45,
+          r: 0.8 + Math.random() * 1.4,
+          life: 1.0,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+    };
+
+    const drawBellFrame = (now) => {
+      if (!bellModalEl.classList.contains('open')) {
+        bellRaf = null;
+        return;
+      }
+      const rect = bellCanvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = Math.max(1, Math.round(rect.width * dpr));
+      const ch = Math.max(1, Math.round(rect.height * dpr));
+      if (bellCanvas.width !== cw || bellCanvas.height !== ch) {
+        bellCanvas.width = cw;
+        bellCanvas.height = ch;
+      }
+      bCtx.clearRect(0, 0, cw, ch);
+
+      // 1. 窗外山谷缓缓流动的真实薄雾
+      for (const m of pavilionMist) {
+        m.x -= m.speed * 16;
+        if (m.x < 0.42) m.x = 1.18;
+        const gx = m.x * cw;
+        const gy = m.y * ch + Math.sin(now * 0.0006 + m.r) * 6 * dpr;
+        const rad = m.r * dpr;
+        const mg = bCtx.createRadialGradient(gx, gy, 4, gx, gy, rad);
+        mg.addColorStop(0, `rgba(191, 199, 191, ${m.alpha})`);
+        mg.addColorStop(1, 'rgba(191, 199, 191, 0)');
+        bCtx.fillStyle = mg;
+        bCtx.beginPath();
+        bCtx.ellipse(gx, gy, rad * 1.35, rad * 0.55, 0, 0, Math.PI * 2);
+        bCtx.fill();
+      }
+
+      // 蓄力和余波从新构图中的钟侧撞点发出。
+      const bx = cw * strikePoint.x;
+      const by = ch * strikePoint.y;
+      if (tension > 0.05) {
+        const tg = bCtx.createRadialGradient(bx, by, 2, bx, by, 38 * dpr);
+        tg.addColorStop(0, `rgba(255, 224, 152, ${(tension * 0.34).toFixed(3)})`);
+        tg.addColorStop(1, 'rgba(255, 200, 108, 0)');
+        bCtx.fillStyle = tg;
+        bCtx.beginPath();
+        bCtx.arc(bx, by, 38 * dpr, 0, Math.PI * 2);
+        bCtx.fill();
+      }
+
+      if (impactFlash > 0.01) {
+        impactFlash *= 0.88;
+        const fg = bCtx.createRadialGradient(bx, by, 2, bx, by, 68 * dpr);
+        fg.addColorStop(0, `rgba(255, 236, 180, ${(impactFlash * 0.72).toFixed(3)})`);
+        fg.addColorStop(0.45, `rgba(242, 188, 96, ${(impactFlash * 0.28).toFixed(3)})`);
+        fg.addColorStop(1, 'rgba(242, 188, 96, 0)');
+        bCtx.fillStyle = fg;
+        bCtx.beginPath();
+        bCtx.arc(bx, by, 68 * dpr, 0, Math.PI * 2);
+        bCtx.fill();
+      }
+
+      for (let i = bellWaves.length - 1; i >= 0; i--) {
+        const bw = bellWaves[i];
+        bw.r += bw.speed * dpr;
+        bw.alpha *= 0.968;
+        if (bw.r > bw.maxR || bw.alpha < 0.01) {
+          bellWaves.splice(i, 1);
+          continue;
+        }
+        bCtx.beginPath();
+        bCtx.arc(bw.x, bw.y, bw.r, 0, Math.PI * 2);
+        bCtx.strokeStyle = `rgba(246, 214, 146, ${bw.alpha.toFixed(3)})`;
+        bCtx.lineWidth = 1.4 * dpr;
+        bCtx.stroke();
+      }
+
+      // 4. 钟声震落的古木微尘缓慢飘散
+      for (let i = rafterDust.length - 1; i >= 0; i--) {
+        const pt = rafterDust[i];
+        pt.x += (pt.vx + Math.sin(now * 0.002 + pt.phase) * 0.16) * dpr;
+        pt.y += pt.vy * dpr;
+        pt.life -= 0.0065;
+        if (pt.life <= 0) {
+          rafterDust.splice(i, 1);
+          continue;
+        }
+        bCtx.beginPath();
+        bCtx.arc(pt.x, pt.y, pt.r * dpr, 0, Math.PI * 2);
+        bCtx.fillStyle = `rgba(248, 224, 170, ${(pt.life * 0.55).toFixed(3)})`;
+        bCtx.fill();
+      }
+
+      bellRaf = requestAnimationFrame(drawBellFrame);
+    };
+
+    const startBellCanvas = () => {
+      if (!bellRaf) bellRaf = requestAnimationFrame(drawBellFrame);
+    };
+
+    // 点击「登亭撞钟」打开古刹钟亭实景仪式台
+    document.getElementById('strikeBellBtn').addEventListener('click', () => {
+      this._openModal('bellRitualModal');
+      startBellCanvas();
+    });
+
+    const startPull = (e) => {
+      e.preventDefault();
+      if (pullTimer) return;
+      tension = 0.15;
+      pullBtn.textContent = '正在蓄力聚气……松手撞响青铜洪钟';
+      pullTimer = setInterval(() => {
+        tension = Math.min(1, tension + 0.055);
+        fillBar.style.width = `${Math.round(tension * 100)}%`;
+        bellImg.style.transform = `scale(${(1 + tension * 0.055).toFixed(4)}) translateX(${(-tension * 4).toFixed(1)}px)`;
+      }, 36);
+    };
+
+    const releaseStrike = () => {
+      if (!pullTimer) return;
+      clearInterval(pullTimer);
+      pullTimer = null;
+      const force = Math.max(0.35, tension);
+      tension = 0;
+      bellImg.style.transform = '';
+      pullBtn.textContent = '按住蓄力聚气 · 松手撞响洪钟';
+
+      setTimeout(() => {
+        zenAudio.playGiantBell(force);
+        this.mistCanvas.strikeBell();
+        triggerBellVisualStrike(force);
+        vibrate([50, 45, 70]);
+
+        bellImg.classList.remove('bell-struck');
+        void bellImg.offsetWidth;
+        bellImg.classList.add('bell-struck');
+
+        this.state.stats.bells += 1;
+        saveState(this.state);
+
+        const verse = BELL_VERSES[(this.state.stats.bells - 1) % BELL_VERSES.length];
+        document.getElementById('bellModalVerse').textContent = verse;
+        const banner = document.getElementById('bellVerseBanner');
+        banner.textContent = verse;
+        banner.classList.add('visible');
+        clearTimeout(this.bellBannerTimer);
+        this.bellBannerTimer = setTimeout(() => banner.classList.remove('visible'), 5200);
+        document.getElementById('bellCountHint').textContent = `已撞古钟 ${this.state.stats.bells} 响 · 余音彻松谷`;
+
+        setTimeout(() => {
+          fillBar.style.width = '0%';
+        }, 220);
+      }, 80);
+    };
+
+    pullBtn.addEventListener('mousedown', startPull);
+    pullBtn.addEventListener('touchstart', startPull, { passive: false });
+    window.addEventListener('mouseup', releaseStrike);
+    window.addEventListener('touchend', releaseStrike);
+    pullBtn.addEventListener('keydown', (event) => {
+      if (!event.repeat && (event.key === ' ' || event.key === 'Enter')) startPull(event);
+    });
+    pullBtn.addEventListener('keyup', (event) => {
+      if (event.key !== ' ' && event.key !== 'Enter') return;
+      event.preventDefault();
+      releaseStrike();
+    });
+    pullBtn.addEventListener('blur', () => {
+      clearInterval(pullTimer);
+      pullTimer = null;
+      tension = 0;
+      fillBar.style.width = '0%';
+      bellImg.style.transform = '';
+      pullBtn.textContent = '按住拉动撞木蓄力 · 松手撞响洪钟';
+    });
+
+    // 山泉三步净手，每一步都在石盆水面泛起涟漪。
+    let springStep = 0;
+    const stepLabels = [
+      '执木杓 · 掬山泉净左手',
+      '换手执杓 · 掬山泉净右手',
+      '掬清泉 · 涤心去尘劳',
+      '三净圆满 · 再次掬水净手',
+    ];
+    const syncSpringUI = () => {
+      for (let i = 0; i < 3; i++) {
+        document.getElementById(`springStep${i}`).classList.toggle('done', i < springStep);
+      }
+      document.getElementById('scoopWaterBtn').textContent = stepLabels[Math.min(3, springStep)];
+    };
+
+    const springRipples = document.getElementById('springRipples');
+
+    document.getElementById('cleanseSpringBtn').addEventListener('click', () => {
+      syncSpringUI();
+      this._openModal('springRitualModal');
+    });
+
+    document.getElementById('scoopWaterBtn').addEventListener('click', () => {
+      if (springStep >= 3) springStep = 0;
+      zenAudio.playRealSpringPour();
+      this.mistCanvas.triggerDewCleanse();
+      vibrate([20, 30, 20]);
+      springRipples.classList.remove('rippling');
+      void springRipples.offsetWidth;
+      springRipples.classList.add('rippling');
+
+      springStep += 1;
+      syncSpringUI();
+
+      if (springStep === 1) {
+        document.getElementById('springModalHint').textContent = '清泉淌过左手，凉意沁心，请继续净右手';
+      } else if (springStep === 2) {
+        document.getElementById('springModalHint').textContent = '清泉淌过右手，尘劳渐息，请行第三净涤心';
+      } else {
+        this.state.stats.cleansed += 1;
+        saveState(this.state);
+        setTimeout(() => zenAudio.playLotusChime(true), 600);
+        document.getElementById('springModalHint').textContent = '身心三净圆满，可收步登石阶入玄岩莲池';
+        document.getElementById('springCleanseHint').textContent = '双手已三净 · 宜拾级登云';
+        this.showToast('山泉三步净手圆满，尘劳尽涤');
+      }
+    });
+  }
+
+  _initPondLayer() {
+    const wishInputEl = document.getElementById('wishInput');
+    const slipPreviewEl = document.getElementById('wishSlipPreview');
+    const slipTagEl = document.getElementById('wishSlipTag');
+    const writeStepEl = document.getElementById('wishWriteStep');
+    const ceremonyStepEl = document.getElementById('wishCeremonyStep');
+    const wishModalTitle = document.getElementById('wishModalTitle');
+
+    const syncWishSlipPreview = () => {
+      slipTagEl.textContent = `【${this.selectedWishTag}】`;
+      document.getElementById('wishSlipDate').textContent = formatDate();
+      const uname = this.state.user?.name || '听松居士';
+      document.getElementById('wishSlipAuthor').textContent = `${uname} 敬祈`;
+      const seal = document.getElementById('wishSlipSeal');
+      seal.textContent = getSealText(uname);
+      seal.classList.toggle('hollow', this.state.user?.sealStyle === 'hollow');
+      const v = wishInputEl.value.trim();
+      slipPreviewEl.textContent = v || '于玄岩镜水前，静心写下所祈之愿……';
+    };
+
+    const tagBox = document.getElementById('wishCategoryTags');
+    WISH_CATEGORIES.forEach((cat) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `tag-chip ${cat.label === this.selectedWishTag ? 'active' : ''}`;
+      chip.textContent = cat.label;
+      chip.addEventListener('click', () => {
+        this.selectedWishTag = cat.label;
+        tagBox.querySelectorAll('.tag-chip').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        syncWishSlipPreview();
+      });
+      tagBox.appendChild(chip);
+    });
+
+    wishInputEl.addEventListener('input', syncWishSlipPreview);
+
+    document.getElementById('openWishComposerBtn').addEventListener('click', () => {
+      wishInputEl.value = '';
+      writeStepEl.style.display = 'block';
+      ceremonyStepEl.style.display = 'none';
+      ceremonyStepEl.classList.remove('drifting');
+      wishModalTitle.textContent = '熟宣书愿 · 捧莲放灯';
+      syncWishSlipPreview();
+      this._openModal('wishModal');
+    });
+
+    document.getElementById('openWishScrollBtn').addEventListener('click', () => {
+      this._renderWishList();
+      this._openModal('wishScrollModal');
+    });
+
+    document.getElementById('finishWishCeremonyBtn').addEventListener('click', () => {
+      this._closeModal('wishModal');
+    });
+
+    document.getElementById('launchLanternBtn').addEventListener('click', () => {
+      const text = wishInputEl.value.trim();
+      if (!text) {
+        this.showToast('请先写下您的心愿');
+        return;
+      }
+      this.state.wishes.unshift({
+        id: `w_${Date.now()}`,
+        tag: this.selectedWishTag,
+        text,
+        createdAt: Date.now(),
+        fulfilled: false,
+        gratitude: '',
+      });
+      saveState(this.state);
+
+      // 第一步：钤朱砂印声效 -> 切换进入真实放灯仪式画面
+      zenAudio.playSealStamp();
+      vibrate([20, 40, 25]);
+      wishModalTitle.textContent = '捧莲入水 · 愿灯远行';
+      writeStepEl.style.display = 'none';
+      ceremonyStepEl.style.display = 'block';
+      ceremonyStepEl.classList.remove('drifting');
+      document.getElementById('wishCeremonyQuote').textContent = `「${text.slice(0, 36)}${text.length > 36 ? '…' : ''}」`;
+      document.getElementById('wishCeremonyStatus').textContent = '正将您的朱印愿笺安放于流金莲灯中，缓缓推入镜水……';
+
+      // 第二步：3D 流金莲灯缓缓滑入玄岩镜水深处，伴真实水声与颂钵清音
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          ceremonyStepEl.classList.add('drifting');
+          if (REALMS[this.realmIdx].id === 'pond') zenAudio.playWaterDrop();
+          setTimeout(() => {
+            document.getElementById('wishCeremonyStatus').textContent = '金莲已载愿远行，微光长明于玄岩镜水之中';
+          }, 2200);
+        }, 120);
+      });
+
+      this._refreshPondLanterns();
+      this.lotusCanvas.burstWishGold();
+      this.lotusCanvas.addRipple();
+      this._syncUserUI();
+      this.showToast('心愿已化作金莲浮于镜水');
+    });
+  }
+
+  _refreshPondLanterns() {
+    this.lotusCanvas.setLanterns(this.state.wishes, AMBIENT_COMMUNITY_WISHES);
+    const total = this.state.wishes.length;
+    const done = this.state.wishes.filter((w) => w.fulfilled).length;
+    document.getElementById('pondSummaryChip').textContent =
+      `玄岩镜水 · 我的金莲 ${total} 盏（已还愿 ${done} 盏）· 点击水面金莲可观愿`;
+  }
+
+  _renderWishList() {
+    const list = document.getElementById('wishScrollList');
+    if (this.state.wishes.length === 0) {
+      list.innerHTML = `<p style="text-align:center;color:var(--text-mist);padding:28px 0;">尚无祈愿金莲</p>`;
+      return;
+    }
+    list.innerHTML = '';
+    this.state.wishes.forEach((w) => {
+      const card = document.createElement('div');
+      card.className = `wish-card ${w.fulfilled ? 'fulfilled' : ''}`;
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:11px;">
+          <span style="color:var(--gold-bright);">【${w.tag}】</span>
+          <span style="color:${w.fulfilled ? 'var(--gold-bright)' : 'var(--text-mist)'};">
+            ${w.fulfilled ? '已还愿 · 金莲盛放' : '祈愿中 · 流金微明'}
+          </span>
+        </div>
+        <p style="font-size:14px;line-height:1.75;margin-bottom:8px;">${this._escape(w.text)}</p>
+        ${w.gratitude ? `<p style="font-size:12px;color:var(--gold-bright);margin-bottom:8px;">感恩记：${this._escape(w.gratitude)}</p>` : ''}
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--text-dim);">
+          <span>${formatDate(w.createdAt)}</span>
+          ${!w.fulfilled ? `<button class="gold-btn ghost" data-fulfill="${w.id}" type="button" style="padding:4px 12px;font-size:11px;">点亮还愿</button>` : '<span>愿力圆满</span>'}
+        </div>
+      `;
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'gold-btn ghost wish-delete-btn';
+      removeBtn.textContent = '删除愿文';
+      removeBtn.addEventListener('click', () => {
+        if (!window.confirm('删除这盏金莲及其愿文、还愿记录？')) return;
+        this.state.wishes = this.state.wishes.filter(({ id }) => id !== w.id);
+        saveState(this.state);
+        this._renderWishList();
+        this._refreshPondLanterns();
+        this._syncUserUI();
+        document.getElementById('wishScrollModal').querySelector('[data-close]').focus();
+        this.showToast('愿文已删除');
+      });
+      card.appendChild(removeBtn);
+      const fBtn = card.querySelector('[data-fulfill]');
+      if (fBtn) {
+        fBtn.addEventListener('click', () => {
+          this._closeModal('wishScrollModal');
+          this._openLanternDetail({ type: 'user', data: w });
+        });
+      }
+      list.appendChild(card);
+    });
+  }
+
+  _openLanternDetail(lantern) {
+    zenAudio.playWaterDrop();
+    const titleEl = document.getElementById('lanternDetailTitle');
+    const bodyEl = document.getElementById('lanternDetailBody');
+
+    if (lantern.type === 'community') {
+      const cw = lantern.data;
+      const extra = this.state.communityLights[cw.id] || 0;
+      titleEl.textContent = `同修金莲 · ${cw.tag}`;
+      bodyEl.innerHTML = `
+        <p style="font-size:15px;line-height:1.85;margin-bottom:10px;">「${this._escape(cw.text)}」</p>
+        <p style="font-size:12px;color:var(--text-mist);margin-bottom:18px;">—— ${cw.author} · 已聚 ${cw.lights + extra} 份随喜微光</p>
+        <button class="gold-btn primary" id="blessOtherBtn" type="button" style="width:100%;">随喜添光 · 共结善缘</button>
+      `;
+      bodyEl.querySelector('#blessOtherBtn').addEventListener('click', () => {
+        this.state.communityLights[cw.id] = extra + 1;
+        saveState(this.state);
+        zenAudio.playLotusChime(true);
+        this.lotusCanvas.addRipple(lantern.x, lantern.y);
+        this._closeModal('lanternDetailModal');
+        this.showToast('已为远方有缘人的金莲添一分微光');
+      });
+    } else {
+      const uw = lantern.data;
+      titleEl.textContent = uw.fulfilled ? `金莲盛放 · ${uw.tag}` : `我的祈愿金莲 · ${uw.tag}`;
+      bodyEl.innerHTML = `
+        <p style="font-size:15px;line-height:1.85;margin-bottom:8px;">${this._escape(uw.text)}</p>
+        <p style="font-size:11px;color:var(--text-mist);margin-bottom:14px;">许愿于 ${formatDate(uw.createdAt)}</p>
+        ${uw.gratitude ? `<p style="font-size:12px;color:var(--gold-bright);margin-bottom:14px;">感恩记：${this._escape(uw.gratitude)}</p>` : ''}
+        ${
+          !uw.fulfilled
+            ? `<textarea class="zen-textarea" id="gratitudeInput" placeholder="若所求之事已有回响，可写下一句感恩，点亮金莲还愿……" style="min-height:72px;"></textarea>
+               <button class="gold-btn primary" id="confirmFulfillBtn" type="button" style="width:100%;">还愿 · 绽放流金莲华</button>`
+            : `<button class="gold-btn ghost" data-close="lanternDetailModal" type="button" style="width:100%;">合十感恩</button>`
+        }
+      `;
+      const fBtn = bodyEl.querySelector('#confirmFulfillBtn');
+      if (fBtn) {
+        fBtn.addEventListener('click', () => {
+          const note = bodyEl.querySelector('#gratitudeInput').value.trim() || '感恩大士慈悲护念，所愿圆满。';
+          uw.fulfilled = true;
+          uw.gratitude = note;
+          saveState(this.state);
+          this._closeModal('lanternDetailModal');
+          this._refreshPondLanterns();
+          this.lotusCanvas.burstWishGold();
+          zenAudio.playLotusChime(true);
+          setTimeout(() => zenAudio.playSingingBowl(240, 4), 300);
+          this.showToast('还愿圆满 · 镜水金莲盛放');
+        });
+      }
+      const cBtn = bodyEl.querySelector('[data-close]');
+      if (cBtn) cBtn.addEventListener('click', () => this._closeModal('lanternDetailModal'));
+    }
+
+    this._openModal('lanternDetailModal');
+  }
+
+  /* ========================================================================
+     第四重：慈颜圣境（烧香真切见三炷高香、红火头与青烟 + 至诚三拜）
+     ======================================================================== */
+  _initSanctuaryLayer() {
+    document.querySelectorAll('.cam-btn[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._setHallCamera(Number(btn.dataset.cam));
+        zenAudio.playWaterDrop();
+      });
+    });
+
+    const incenseBox = document.getElementById('incenseChoices');
+    INCENSE_TYPES.forEach((item) => {
+      const card = document.createElement('div');
+      card.className = `choice-card ${item.id === this.selectedIncense ? 'selected' : ''}`;
+      card.innerHTML = `<strong>${item.name}</strong><small>${item.desc}</small>`;
+      card.addEventListener('click', () => {
+        this.selectedIncense = item.id;
+        incenseBox.querySelectorAll('.choice-card').forEach((c) => c.classList.remove('selected'));
+        card.classList.add('selected');
+        zenAudio.playWaterDrop();
+      });
+      incenseBox.appendChild(card);
+    });
+
+    const offerBox = document.getElementById('offeringChoices');
+    OFFERING_TYPES.forEach((item) => {
+      const card = document.createElement('div');
+      card.className = `choice-card ${this.selectedOfferings.has(item.id) ? 'selected' : ''}`;
+      card.innerHTML = `
+        <div class="offering-3d-thumb-wrap">
+          <img class="offering-3d-thumb" src="${item.img}" alt="${item.name}" draggable="false" />
+        </div>
+        <strong>${item.name}</strong>
+        <small>${item.desc}</small>
+      `;
+      card.addEventListener('click', () => {
+        if (this.selectedOfferings.has(item.id)) {
+          this.selectedOfferings.delete(item.id);
+          card.classList.remove('selected');
+        } else {
+          this.selectedOfferings.add(item.id);
+          card.classList.add('selected');
+        }
+        zenAudio.playWaterDrop();
+      });
+      offerBox.appendChild(card);
+    });
+
+    // 点击实体香炉、任意 3D 供品或燃香按钮均可打开择香献供面板
+    document.querySelectorAll('#physicalCenserStage, .altar-offering-3d').forEach((control) => {
+      control.addEventListener('click', () => this._openModal('incenseModal'));
+      control.addEventListener('keydown', (event) => {
+        if (event.repeat || (event.key !== ' ' && event.key !== 'Enter')) return;
+        event.preventDefault();
+        control.click();
+      });
+    });
+    document.getElementById('openIncenseBtn').addEventListener('click', () => {
+      this._openModal('incenseModal');
+    });
+
+    document.getElementById('lightIncenseConfirmBtn').addEventListener('click', () => {
+      const chosen = INCENSE_TYPES.find((i) => i.id === this.selectedIncense) || INCENSE_TYPES[0];
+      const offeringsArr = Array.from(this.selectedOfferings);
+      this._renderPhysicalIncense(true, chosen.id);
+      this._renderAltarOfferings(offeringsArr);
+
+      this.state.incenseLit = true;
+      this.state.incenseType = chosen.id;
+      this.state.activeOfferings = offeringsArr;
+      this.state.stats.incenses += 1;
+      saveState(this.state);
+      this._syncUserUI();
+      this._closeModal('incenseModal');
+
+      zenAudio.playIncenseLight();
+      vibrate([20, 40, 20]);
+      const offerNames = offeringsArr
+        .map((id) => OFFERING_TYPES.find((o) => o.id === id)?.name)
+        .filter(Boolean);
+      const caption = offerNames.length
+        ? `已敬${chosen.name}，清供已奉`
+        : `已敬${chosen.name}`;
+      document.getElementById('hallStatusCaption').textContent = caption;
+      const offerPhrase = offerNames.length ? `及${offerNames.join('、')}` : '';
+      this.showToast(`三炷${chosen.name}${offerPhrase}已奉于佛前`);
+    });
+
+    document.getElementById('openLampWallBtn').addEventListener('click', () => {
+      this._renderLampWall();
+      this._openModal('lampWallModal');
+    });
+
+    document.getElementById('prevLampWallBtn').addEventListener('click', () => {
+      if (this.lampWallPage > 0) {
+        this.lampWallPage -= 1;
+        this._renderLampWall();
+        zenAudio.playWaterDrop();
+      }
+    });
+
+    document.getElementById('nextLampWallBtn').addEventListener('click', () => {
+      this.lampWallPage += 1;
+      this._renderLampWall();
+      zenAudio.playWaterDrop();
+    });
+
+    document.getElementById('hallToChantQuickBtn').addEventListener('click', () => {
+      this.goToRealm(4); // 直达第五重：梵音诵经堂
+    });
+
+    document.getElementById('openOracleBtn').addEventListener('click', () => {
+      this._drawOracleSlip();
+    });
+
+    const bowBtn = document.getElementById('bowBtn');
+    const resetProgress = () => bowBtn.style.setProperty('--bow-pct', '0%');
+    let progressResetTimer;
+    let heldBowCompleted = false;
+
+    const completeBow = () => {
+      bowBtn.style.setProperty('--bow-pct', '100%');
+      this._completeOneBow();
+      clearTimeout(progressResetTimer);
+      progressResetTimer = setTimeout(resetProgress, 750);
+    };
+
+    const stopHold = () => {
+      if (!this.bowTimer) return;
+      clearInterval(this.bowTimer);
+      this.bowTimer = null;
+      bowBtn.classList.remove('pressing');
+      resetProgress();
+    };
+
+    bowBtn.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || event.button !== 0 || this.bowTimer) return;
+      clearTimeout(progressResetTimer);
+      heldBowCompleted = false;
+      bowBtn.classList.add('pressing');
+      vibrate(15);
+
+      const startedAt = performance.now();
+      this.bowTimer = setInterval(() => {
+        const progress = Math.min(1, (performance.now() - startedAt) / 925);
+        bowBtn.style.setProperty('--bow-pct', `${Math.round(progress * 100)}%`);
+        if (progress < 1) return;
+        heldBowCompleted = true;
+        stopHold();
+        completeBow();
+      }, 32);
+    });
+
+    window.addEventListener('pointerup', stopHold);
+    window.addEventListener('pointercancel', stopHold);
+    bowBtn.addEventListener('pointerleave', stopHold);
+    bowBtn.addEventListener('blur', stopHold);
+    bowBtn.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      if (!event.repeat && !this.bowTimer) completeBow();
+    });
+    bowBtn.addEventListener('click', (event) => {
+      if (event.detail === 0 || !heldBowCompleted) completeBow();
+    });
+  }
+
+  _renderPhysicalIncense(lit, incenseId) {
+    const bundle = document.getElementById('realIncenseBundle');
+    const chosen = INCENSE_TYPES.find((i) => i.id === incenseId) || INCENSE_TYPES[0];
+    bundle.style.setProperty('--stick-body', chosen.stickColor);
+    bundle.classList.toggle('lit', lit);
+    this.stoneCanvas.setIncense(lit);
+    const cap = document.getElementById('hallStatusCaption');
+    if (cap && lit) {
+      cap.textContent = `已敬${chosen.name}`;
+    }
+  }
+
+  _renderAltarOfferings(offeringIds = []) {
+    const set = new Set(offeringIds);
+    OFFERING_TYPES.forEach((o) => {
+      const el = document.getElementById(`altar-${o.id}`);
+      if (!el) return;
+      const visible = set.has(o.id);
+      el.classList.toggle('lit', visible);
+      el.inert = !visible;
+    });
+  }
+
+  _setHallCamera(camIdx) {
+    this.hallCamIdx = camIdx;
+    document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => {
+      const selected = Number(b.dataset.cam) === camIdx;
+      b.classList.toggle('active', selected);
+      b.setAttribute('aria-pressed', String(selected));
+    });
+    this._updateSanctuaryBackdrop(0, 0);
+  }
+
+  _playSanctuaryBowLight(tier) {
+    const effects = document.getElementById('sanctuaryBowEffects');
+    const [light, glints, afterglow] = effects.children;
+    const lightStyle = getComputedStyle(light);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const opening = {
+      opacity: Number(lightStyle.opacity),
+      transform: reducedMotion ? 'none' : lightStyle.transform,
+    };
+    this._sanctuaryBowLight?.cancel();
+    this._sanctuaryBowAfterglow?.cancel();
+    glints.replaceChildren();
+
+    const [intensity, reach, duration, fleckCount] = [
+      [0.48, 0.88, 2900, 4],
+      [0.78, 1.13, 3850, 15],
+      [1, 1.43, 5600, SANCTUARY_GOLD_FLECKS.length],
+    ][tier - 1];
+    const scale = (value) => reducedMotion ? 'none' : `scale(${value})`;
+    this._sanctuaryBowLight = light.animate([
+      { ...opening, easing: 'ease-out' },
+      { opacity: intensity, transform: scale(reach * 0.93), offset: 0.26, easing: 'ease-in-out' },
+      { opacity: intensity * 0.91, transform: scale(reach), offset: tier === 3 ? 0.60 : 0.41, easing: 'ease-in-out' },
+      { opacity: 0, transform: scale(reach * 1.07) },
+    ], { duration });
+
+    if (tier === 3) {
+      this._sanctuaryBowAfterglow = afterglow.animate([
+        { opacity: 0 },
+        { opacity: 1, offset: 0.35 },
+        { opacity: 0.85, offset: 0.58 },
+        { opacity: 0 },
+      ], { delay: 2500, duration: 3400, easing: 'ease-in-out' });
+    }
+
+    if (reducedMotion) return;
+    SANCTUARY_GOLD_FLECKS.slice(0, fleckCount).forEach(([x, y, size, angle], index) => {
+      const fleck = document.createElement('span');
+      fleck.className = 'sanctuary-bow-fleck';
+      fleck.style.left = `${x}%`;
+      fleck.style.top = `${y}%`;
+      fleck.style.setProperty('--fleck-size', `${size}px`);
+      fleck.style.setProperty('--fleck-angle', `${angle}deg`);
+      glints.append(fleck);
+
+      const drift = x < 50 ? -4 : 5;
+      const delay = duration * (0.10 + (index % 9) * 0.026);
+      fleck.animate([
+        { opacity: 0, transform: 'translateY(-3px)' },
+        { opacity: 0.88 + (index % 3) * 0.06, offset: 0.34 + (index % 4) * 0.055 },
+        { opacity: 0.67, offset: 0.75 },
+        { opacity: 0, transform: `translate(${drift}px, 5px)` },
+      ], { delay, duration: (duration - delay) * (tier === 3 ? 0.76 : 0.93), easing: 'ease-in-out' });
+    });
+  }
+
+  _completeOneBow() {
+    const stepInfo = BOW_STEPS[this.bowStepIdx];
+    const completedTier = this.bowStepIdx + 1;
+
+    this.state.stats.worships += 1;
+    saveState(this.state);
+    this._syncUserUI();
+    this._playSanctuaryBowLight(completedTier);
+
+    const caption = document.getElementById('hallStatusCaption');
+    if (completedTier < BOW_STEPS.length) {
+      zenAudio.playSingingBowl(216 + this.bowStepIdx * 24, 4.6);
+      vibrate([22, 42, 22]);
+      caption.textContent = `${stepInfo.title}圆满`;
+      this.showToast(`${stepInfo.title}圆满`);
+    } else {
+      zenAudio.playGiantBell();
+      setTimeout(() => zenAudio.playSingingBowl(261.6, 5.5), 260);
+      vibrate([40, 60, 40, 60, 50]);
+      caption.textContent = `三拜圆满 · 累计 ${this.state.stats.worships} 拜`;
+      this.showToast('三拜圆满');
+    }
+
+    this.bowStepIdx = completedTier % BOW_STEPS.length;
+    document.getElementById('bowBtnLabel').textContent = ['初拜', '再拜', '三拜'][this.bowStepIdx];
+  }
+
+  _renderLampWall() {
+    const grid = document.getElementById('lampWallGrid');
+    grid.innerHTML = '';
+    const pageSize = 24;
+    const startSlot = this.lampWallPage * pageSize + 1;
+    const endSlot = startSlot + pageSize - 1;
+
+    const wallNames = ['第一壁·东殿', '第二壁·西殿', '第三壁·南轩', '第四壁·北阁', '第五壁·云崖'];
+    const wallTitle = wallNames[this.lampWallPage] || `第 ${this.lampWallPage + 1} 壁`;
+    document.getElementById('lampWallPageLabel').textContent =
+      `${wallTitle}（${startSlot}～${endSlot}号龛）`;
+    document.getElementById('prevLampWallBtn').style.opacity = this.lampWallPage === 0 ? '0.35' : '1';
+
+    const presetMap = new Map(INITIAL_WALL_LAMPS.map((l) => [l.slot, l]));
+    const myMap = new Map(this.state.userLamps.map((l) => [l.slot, l]));
+
+    for (let slot = startSlot; slot <= endSlot; slot++) {
+      const mine = myMap.get(slot);
+      const preset = this.lampWallPage === 0 ? presetMap.get(slot) : null;
+      const cell = document.createElement('div');
+      const isLit = Boolean(mine || preset);
+      cell.className = `niche-cell ${isLit ? 'lit' : ''} ${mine ? 'mine' : ''}`;
+
+      if (mine) {
+        cell.innerHTML = `<img class="niche-lamp-3d" src="./assets/offering-lantern-3d.png" alt="流金莲灯" draggable="false" /><span class="niche-owner" style="color:var(--gold-bright);">${this._escape(this.state.user?.name || '我')}</span>`;
+      } else if (preset) {
+        cell.innerHTML = `<img class="niche-lamp-3d" src="./assets/offering-lantern-3d.png" alt="流金莲灯" draggable="false" /><span class="niche-owner">${preset.owner}</span>`;
+      } else {
+        cell.innerHTML = `<span class="niche-dot"></span><span class="niche-owner">${slot}号空龛</span>`;
+      }
+
+      cell.addEventListener('click', () => {
+        if (mine) {
+          this.showToast(`第 ${slot} 号龛长明灯：${mine.vow}`);
+          return;
+        }
+        if (preset) {
+          zenAudio.playWaterDrop();
+          this.showToast(`同修「${preset.owner}」供灯：${preset.vow}`);
+          return;
+        }
+        const vow = document.getElementById('lampVowInput').value.trim() || '愿心生光明，阖家平安';
+        this.state.userLamps.push({ slot, vow, date: formatDate() });
+        saveState(this.state);
+        zenAudio.playIncenseLight();
+        setTimeout(() => zenAudio.playLotusChime(true), 180);
+        vibrate(25);
+        this._renderLampWall();
+        this._syncUserUI();
+        this.showToast(`已在${wallTitle}点亮第 ${slot} 尊长明金灯`);
+      });
+
+      grid.appendChild(cell);
+    }
+  }
+
+  _drawOracleSlip() {
+    const slip = ORACLE_SLIPS[Math.floor(Math.random() * ORACLE_SLIPS.length)];
+    document.getElementById('oracleNo').textContent = `宋韵白描观音灵签 · ${slip.no}`;
+    document.getElementById('oracleTitle').textContent = slip.title;
+    document.getElementById('oracleVerse').textContent = slip.verse;
+    document.getElementById('oracleSource').textContent = `—— ${slip.source}`;
+    document.getElementById('oracleNote').textContent = slip.note;
+    document.getElementById('oracleDateText').textContent = formatDate();
+
+    const seal = document.getElementById('oracleSeal');
+    seal.textContent = getSealText(this.state.user?.name);
+    seal.classList.toggle('hollow', this.state.user?.sealStyle === 'hollow');
+
+    this.state.oracles.unshift({ ...slip, date: formatDate() });
+    if (this.state.oracles.length > 30) this.state.oracles.pop();
+    saveState(this.state);
+
+    zenAudio.playLotusChime(true);
+    setTimeout(() => zenAudio.playSealStamp(), 360);
+    this._openModal('oracleModal');
+  }
+
+  /* ========================================================================
+     第五重：梵音诵经堂（《妙法莲华经》二十八品全本 · 观成法师真人读诵同步跟诵）
+     ======================================================================== */
+  _setSutraCatalogOpen(open) {
+    document.getElementById('chantRoomLayout').classList.toggle('catalog-open', open);
+    const toggle = document.getElementById('toggleMobileCatalogBtn');
+    toggle.setAttribute('aria-expanded', String(open));
+  }
+
+  _initChantHallLayer() {
+    document.getElementById('openSutraEncyclopediaBtn').addEventListener('click', () => {
+      this._openModal('sutraEncyclopediaModal');
+    });
+
+    // 手机版：二十八品目录抽屉开关（默认收起，给经文内容留出整屏阅读空间）
+    const mobileCatBtn = document.getElementById('toggleMobileCatalogBtn');
+    const chantLayout = document.getElementById('chantRoomLayout');
+    [
+      ['toggleChantIntroBtn', 'intro-open', '导读', '收起导读'],
+      ['toggleChantOptionsBtn', 'options-open', '更多', '收起'],
+    ].forEach(([id, stateClass, closedLabel, openLabel]) => {
+      const toggle = document.getElementById(id);
+      toggle.addEventListener('click', () => {
+        const open = chantLayout.classList.toggle(stateClass);
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.textContent = open ? openLabel : closedLabel;
+      });
+    });
+    mobileCatBtn.addEventListener('click', () => {
+      this._setSutraCatalogOpen(true);
+      document.getElementById('closeSutraCatalogBtn').focus();
+    });
+    document.getElementById('closeSutraCatalogBtn').addEventListener('click', () => {
+      this._setSutraCatalogOpen(false);
+      mobileCatBtn.focus();
+    });
+
+    // 盘坐蒲团 · 打坐诵经沉浸模式
+    const medBtn = document.getElementById('toggleMeditateModeBtn');
+    medBtn.addEventListener('click', () => {
+      this.meditating = !this.meditating;
+      this._setSutraCatalogOpen(false);
+      chantLayout.classList.toggle('meditating', this.meditating);
+      medBtn.textContent = this.meditating ? '起座' : '盘坐打坐';
+
+      if (this.meditating) {
+        zenAudio.playSingingBowl(216, 5.0);
+        this.meditateSeconds = 0;
+        document.getElementById('meditateTimerText').textContent = '00:00';
+        clearInterval(this.meditateTimer);
+        this.meditateTimer = setInterval(() => {
+          this.meditateSeconds += 1;
+          document.getElementById('meditateTimerText').textContent = formatClock(this.meditateSeconds);
+          if (this.meditateSeconds % 60 === 0) {
+            this.state.stats.meditateMins = (this.state.stats.meditateMins || 0) + 1;
+            saveState(this.state);
+            this._syncUserUI();
+          }
+          const phase = this.meditateSeconds % 12;
+          const cue =
+            phase < 4
+              ? '盘坐蒲团 · 吸气纳清凉'
+              : phase < 6
+                ? '盘坐蒲团 · 屏息守中道'
+                : '盘坐蒲团 · 呼气放挂碍';
+          document.getElementById('breathCueText').textContent = cue;
+        }, 1000);
+        this.showToast('已盘坐蒲团，可点下方「开始跟诵」随法师真人梵音静心诵经');
+      } else {
+        clearInterval(this.meditateTimer);
+        this.meditateTimer = null;
+        zenAudio.playSingingBowl(261.6, 3.6);
+        this.showToast(`打坐诵经圆满（本次静坐 ${formatClock(this.meditateSeconds)}）`);
+      }
+    });
+
+    document.getElementById('sutraSearchInput').addEventListener('input', (e) => {
+      this._renderSutraCatalog(e.target.value.trim());
+    });
+
+    // 统一锁定唯一手写体（霞鹜文楷），不展示字体切换控件
+    document.documentElement.style.setProperty('--font-sutra-active', SUTRA_FONTS[0].css);
+    this.copyCanvas.setFont(SUTRA_FONTS[0].css);
+
+    // AI 普通话逐字版 ↔ 观成法师粤语原声 切换
+    document.querySelectorAll('[data-dialect]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = btn.dataset.dialect;
+        if (d === this.chantDialect) return;
+        this._stopAIChant();
+        this.chantDialect = d;
+        document.querySelectorAll('[data-dialect]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.dialect === d);
+        });
+        this._selectChantChapter(this.currentPinNo, this.activeSentIdx);
+        const toastMap = {
+          mandarin_ai: '已切换为「AI 人声普通话版 · 逐字精准跟随」',
+          cantonese: '已切换为「观成法师 · 粤语原声28品跟读版」',
+        };
+        this.showToast(toastMap[d] || '已切换诵经声音版本');
+      });
+    });
+
+    if (window.speechSynthesis) {
+      this._pickBestMandarinAIVoice();
+      window.speechSynthesis.addEventListener?.('voiceschanged', () => this._pickBestMandarinAIVoice());
+    }
+
+    document.getElementById('sendPinToCopyRoomBtn').addEventListener('click', () => {
+      const sentence = this.sentences[this.activeSentIdx];
+      if (!sentence) return;
+      this._openCopyDraft({
+        pinNo: this.currentPinNo,
+        paragraphIndex: sentence.paragraphIndex,
+        sentenceIndex: sentence.sentenceInParagraph,
+        pageIndex: 0,
+      });
+    });
+
+    const playBtn = document.getElementById('toggleChantPlayBtn');
+    const range = document.getElementById('chantProgressRange');
+    const audio = zenAudio.chantAudio;
+
+    playBtn.addEventListener('click', async () => {
+      if (this.transitioning) return;
+      if (zenAudio.muted) {
+        this._setChantStatus('全局静音已开启');
+        return;
+      }
+      if (this.chantDialect === 'mandarin_ai') {
+        if (this.aiChanting) {
+          this._pauseChant('已暂停');
+        } else {
+          this._startAIChant(this.aiChapterComplete ? 0 : this.activeSentIdx);
+          this.aiChapterComplete = false;
+        }
+        return;
+      }
+      if (zenAudio.chantRequested) {
+        this._pauseChant('已暂停');
+        return;
+      }
+      if (audio.ended) audio.currentTime = this.chapterWindow.start * audio.duration;
+      if (audio.error) audio.load();
+      playBtn.textContent = '取消准备';
+      this._setChantStatus('正在准备领诵…');
+      try {
+        if (await zenAudio.playChant()) this._startSubtitleRaf();
+      } catch {
+        if (!audio.error) this._failNativeChant();
+      }
+    });
+
+    // 支持居士导入本地任意法师分品 MP3 录音，从 00:00 精准逐字跟诵
+    const importBtn = document.getElementById('importMasterAudioBtn');
+    const importInput = document.getElementById('importMasterAudioInput');
+    importBtn.addEventListener('click', () => importInput.click());
+    importInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (this.importedChantUrl) URL.revokeObjectURL(this.importedChantUrl);
+      const objUrl = URL.createObjectURL(file);
+      this.importedChantUrl = objUrl;
+      this.chantFallbacks = [];
+      this.pendingAudioSentence = null;
+      this._setChantStatus('');
+      this._stopAIChant();
+      zenAudio.stopChantPlay();
+      this._stopSubtitleRaf();
+      this.chantDialect = 'custom_local';
+      this.importedChantAnchors = [];
+      this._fillAnchorForm();
+      document.querySelectorAll('[data-dialect]').forEach((b) => b.classList.remove('active'));
+      this.chapterWindow = { start: 0, end: 1 };
+      zenAudio.loadChantTrack(objUrl);
+      document.getElementById('toggleChantPlayBtn').textContent = '开始跟诵（本地音频）';
+      document.getElementById('chantReciterTag').textContent = `本机录音 · 字幕为估算：${file.name.slice(0, 18)}`;
+      this.showToast(`已载入「${file.name}」，点击开始跟诵即可从头播放`);
+      importInput.value = '';
+    });
+
+    // 字幕微调校准（-2s / +2s / 对齐此句）
+    document.getElementById('calMinusBtn').addEventListener('click', () => this._adjustCalibration(-2));
+    document.getElementById('calPlusBtn').addEventListener('click', () => this._adjustCalibration(2));
+    document.getElementById('calSyncHereBtn').addEventListener('click', () => this._markChantSentence());
+    const target = document.getElementById('chantAnchorTarget');
+    target.addEventListener('change', () => this._syncAnchorForm());
+    document.getElementById('removeChantAnchorBtn').addEventListener('click', () => {
+      const anchors = this._getChantAnchors().filter(({ index }) => index !== Number(target.value));
+      this._saveChantAnchors(anchors);
+      this.showToast('此句标记已清除');
+    });
+
+    audio.addEventListener('loadedmetadata', () => {
+      if (this.chantDialect === 'mandarin_ai') return;
+      this._rebuildChantTiming();
+      const win = this.chapterWindow;
+      const segDur = audio.duration * (win.end - win.start);
+      document.getElementById('chantTimeDur').textContent = formatClock(segDur);
+      if (win.start > 0 && audio.currentTime < audio.duration * win.start) {
+        audio.currentTime = audio.duration * win.start;
+      }
+      if (this.pendingAudioSentence !== null && this.pendingAudioSentence !== undefined) {
+        const index = this.pendingAudioSentence;
+        this.pendingAudioSentence = null;
+        this._jumpToSentence(index);
+      }
+    });
+
+    audio.addEventListener('timeupdate', () => {
+      if (this.chantDialect !== 'mandarin_ai' && audio.duration > 0) {
+        const win = this.chapterWindow;
+        const winStartSec = audio.duration * win.start;
+        const winDurSec = Math.max(1, audio.duration * (win.end - win.start));
+        const localSec = Math.max(0, audio.currentTime - winStartSec);
+        const ratio = Math.max(0, Math.min(1, localSec / winDurSec));
+        document.getElementById('chantTimeCur').textContent = formatClock(localSec);
+        range.value = Math.round(ratio * 1000);
+      }
+    });
+
+    audio.addEventListener('waiting', () => {
+      if (!zenAudio.chantRequested) return;
+      clearTimeout(this._chantLoadTimer);
+      playBtn.textContent = '取消缓冲';
+      this._setChantStatus('领诵缓冲中…');
+      this._chantLoadTimer = setTimeout(() => {
+        if (zenAudio.chantRequested && audio.readyState < 3) this._failNativeChant('领诵连接较慢。');
+      }, 8000);
+    });
+
+    audio.addEventListener('playing', () => {
+      if (this.chantDialect === 'mandarin_ai' || !zenAudio.chantRequested) return;
+      this._setChantStatus('');
+      clearTimeout(this._chantLoadTimer);
+      playBtn.textContent = '暂停领诵';
+    });
+
+    audio.addEventListener('error', () => {
+      clearTimeout(this._chantLoadTimer);
+      if (this.chantDialect === 'mandarin_ai') return;
+      const fallback = this.chantFallbacks?.shift();
+      if (!fallback) {
+        this._failNativeChant();
+        return;
+      }
+      const shouldPlay = zenAudio.chantRequested;
+      this.pendingAudioSentence = this.activeSentIdx;
+      zenAudio.loadChantTrack(fallback.url);
+      this._describeNativeChant(fallback.remote);
+      this._syncAnchorForm();
+      if (shouldPlay) {
+        playBtn.textContent = '取消准备';
+        this._setChantStatus('正在切换备用领诵…');
+        zenAudio.playChant().then((playing) => {
+          if (playing) this._startSubtitleRaf();
+        }).catch(() => {
+          if (!audio.error) this._failNativeChant();
+        });
+      }
+    });
+
+    audio.addEventListener('pause', () => {
+      if (zenAudio.isChantingRoomPlaying && !audio.ended && !audio.error) {
+        this._pauseChant('领诵已暂停');
+      }
+    });
+
+    document.getElementById('chantUseMandarinBtn').addEventListener('click', () => {
+      document.querySelector('[data-dialect="mandarin_ai"]').click();
+      playBtn.focus();
+    });
+    document.getElementById('chantReadSilentlyBtn').addEventListener('click', () => {
+      this._setChantStatus('');
+      document.getElementById('chantSutraScroll').focus({ preventScroll: true });
+    });
+
+    audio.addEventListener('ended', () => {
+      this._stopSubtitleRaf();
+      zenAudio.stopChantPlay();
+      playBtn.textContent = '重诵本品（真人读诵）';
+      this.state.stats.chantsCompleted = (this.state.stats.chantsCompleted || 0) + 1;
+      saveState(this.state);
+      this._syncUserUI();
+      zenAudio.playSingingBowl(240, 4.5);
+      this.showToast('本品跟诵圆满，静修功德 +5');
+    });
+
+    range.addEventListener('input', () => {
+      if (this.chantDialect === 'mandarin_ai' && this.sentences.length > 0) {
+        const ratio = Number(range.value) / 1000;
+        const targetIdx = Math.min(this.sentences.length - 1, Math.floor(ratio * this.sentences.length));
+        this._jumpToSentence(targetIdx);
+        return;
+      }
+      if (audio.duration > 0) {
+        const win = this.chapterWindow;
+        const targetRatio = win.start + (Number(range.value) / 1000) * (win.end - win.start);
+        audio.currentTime = targetRatio * audio.duration;
+        this._syncWordByWord();
+      }
+    });
+
+    document.getElementById('prevParaBtn').addEventListener('click', () => {
+      this._jumpToSentence(Math.max(0, this.activeSentIdx - 1));
+    });
+    document.getElementById('nextParaBtn').addEventListener('click', () => {
+      const maxIdx = Math.max(0, this.sentences.length - 1);
+      this._jumpToSentence(Math.min(maxIdx, this.activeSentIdx + 1));
+    });
+
+    // 伴诵法器：引磬与木鱼
+    document.getElementById('chantBellBtn').addEventListener('click', () => {
+      zenAudio.playSingingBowl(523.25, 3.2);
+      vibrate(15);
+    });
+
+    document.getElementById('muyuCountBadge').textContent = this.state.stats.muyuTaps;
+    const strikeMuyu = () => {
+      zenAudio.playWoodenFish();
+      vibrate(12);
+      this.state.stats.muyuTaps += 1;
+      saveState(this.state);
+      document.getElementById('muyuCountBadge').textContent = this.state.stats.muyuTaps;
+      this._spawnFloatMerit();
+    };
+
+    document.getElementById('tapMuyuBtn').addEventListener('click', strikeMuyu);
+
+    const autoMuyuBtn = document.getElementById('autoMuyuToggleBtn');
+    const stopAutoMuyu = () => {
+      if (this.autoMuyuTimer) {
+        clearInterval(this.autoMuyuTimer);
+        this.autoMuyuTimer = null;
+      }
+      autoMuyuBtn.classList.remove('active-sound');
+      autoMuyuBtn.textContent = '自动木鱼：关';
+    };
+    this._stopAutoMuyu = stopAutoMuyu;
+
+    autoMuyuBtn.addEventListener('click', () => {
+      if (this.autoMuyuTimer) {
+        stopAutoMuyu();
+      } else {
+        strikeMuyu();
+        // 禅堂标准从容木鱼节拍（约 0.92 秒一叩）
+        this.autoMuyuTimer = setInterval(strikeMuyu, 920);
+        autoMuyuBtn.classList.add('active-sound');
+        autoMuyuBtn.textContent = '自动木鱼：开';
+      }
+    });
+  }
+
+  _renderSutraCatalog(query) {
+    if (!this.lotusSutra) return;
+    const box = document.getElementById('catalogChapterList');
+    box.innerHTML = '';
+
+    const results = searchSutra(this.sutraIndex, query);
+    const feedback = document.getElementById('sutraSearchFeedback');
+    feedback.textContent = query
+      ? (results.length ? `找到 ${results.length} 品` : '暂未找到。可试试缩短经句，或输入品名。')
+      : '';
+
+    results.forEach(({ chapter: ch, sentenceIndex, text }) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `chapter-item-btn ${ch.no === this.currentPinNo ? 'active' : ''}`;
+      btn.innerHTML = `
+        <span>第${ch.no}品 · ${this._escape(ch.title.replace(/第.*$/, ''))}</span>
+        <small>卷${ch.fascicle} · ${ch.charCount}字</small>
+      `;
+      if (text) {
+        const snippet = document.createElement('span');
+        snippet.className = 'sutra-search-snippet';
+        const { before, match, after } = sutraSnippet(text, query);
+        const highlight = document.createElement('mark');
+        highlight.textContent = match;
+        snippet.append(before, highlight, after);
+        btn.append(snippet);
+      }
+      btn.addEventListener('click', () => {
+        this._setSutraCatalogOpen(false);
+        this._selectChantChapter(ch.no, sentenceIndex);
+        const target = this.sentences[sentenceIndex]?.el || document.getElementById('lecternPinTitle');
+        target.focus({ preventScroll: true });
+      });
+      box.appendChild(btn);
+    });
+  }
+
+  _selectChantChapter(pinNo, sentenceIndex = null, { remember = true } = {}) {
+    if (!this.lotusSutra) return;
+    const ch = this.lotusSutra.chapters.find((c) => c.no === pinNo);
+    if (!ch) return;
+
+    this._stopSubtitleRaf();
+    this._stopAIChant();
+    this.pendingAudioSentence = null;
+    zenAudio.stopChantPlay();
+    document.getElementById('toggleChantPlayBtn').textContent =
+      this.chantDialect === 'mandarin_ai' ? '开始跟诵（AI逐字）' : '开始跟诵（真人读诵）';
+    document.getElementById('chantProgressRange').value = 0;
+    document.getElementById('chantTimeCur').textContent = '00:00';
+    document.getElementById('chantTimeDur').textContent = '--:--';
+
+    this.currentPinNo = ch.no;
+    this.aiChapterComplete = false;
+    this.activeSentIdx = 0;
+    this.activeCharIdx = -1;
+
+    this._renderSutraCatalog(document.getElementById('sutraSearchInput').value.trim());
+
+    document.getElementById('lecternFascicleTag').textContent =
+      `妙法蓮華經 · 卷第${['一', '二', '三', '四', '五', '六', '七'][ch.fascicle - 1]} · 全品 ${ch.charCount} 字`;
+    document.getElementById('lecternPinTitle').textContent = ch.title;
+    document.getElementById('lecternPinSummary').textContent =
+      `【本品导读】${CHAPTER_SUMMARIES[ch.no] || ''}`;
+
+    // 按标点节奏加权拆分「逐句」与「逐字」时间权重，精准贴合真人诵经停顿节奏
+    const charWeight = (c) => {
+      if (/[。！？；]/.test(c)) return 1.55;
+      if (/[，、：]/.test(c)) return 0.70;
+      if (c === '　') return 1.05;
+      if (/[「」『』（）《》]/.test(c)) return 0.1;
+      return 1.0;
+    };
+
+    const scrollBox = document.getElementById('chantSutraScroll');
+    scrollBox.innerHTML = '';
+    this.sentences = [];
+    let totalWeight = 0;
+
+    ch.paragraphs.forEach((p, paragraphIndex) => {
+      const pDiv = document.createElement('div');
+      pDiv.className = `sutra-para ${p.type === 'verse' ? 'verse' : ''}`;
+
+      splitSutraParagraph(p).forEach((clean, sentenceInParagraph) => {
+        const chars = Array.from(clean);
+        const weights = chars.map(charWeight);
+        const sWeight = weights.reduce((a, b) => a + b, 0);
+
+        const span = document.createElement('span');
+        span.className = 'sutra-sentence';
+        span.tabIndex = -1;
+        span.textContent = p.type === 'verse' ? `${clean}　` : clean;
+        const sIdx = this.sentences.length;
+        span.addEventListener('click', () => this._jumpToSentence(sIdx));
+        pDiv.appendChild(span);
+
+        this.sentences.push({
+          text: clean,
+          paragraphIndex,
+          sentenceInParagraph,
+          displayText: span.textContent,
+          chars,
+          weights,
+          weightSum: sWeight,
+          startWeight: totalWeight,
+          endWeight: totalWeight + sWeight,
+          el: span,
+        });
+        totalWeight += sWeight;
+      });
+
+      scrollBox.appendChild(pDiv);
+    });
+
+    const norm = Math.max(1, totalWeight);
+    this.sentences.forEach((s) => {
+      s.startRatio = s.startWeight / norm;
+      s.endRatio = s.endWeight / norm;
+    });
+
+    scrollBox.scrollTop = 0;
+    this.chantTiming = [];
+    this._updateCalibrationTag();
+    this._setChantStatus('');
+    this._renderActiveSentenceWordHighlight(0, -1, false, false);
+
+    // 根据所选版本加载对应音频（AI 普通话逐字版 / 观成法师粤语原声）
+    this.chantFallbacks = [];
+    if (this.chantDialect === 'mandarin_ai') {
+      this.chapterWindow = { start: 0, end: 1 };
+      const estSec = Math.floor(totalWeight * 0.31);
+      document.getElementById('chantTimeDur').textContent = formatClock(estSec);
+      const voiceName = this.aiVoice ? this.aiVoice.name.split(' ')[0] : '普通话人声';
+      document.getElementById('chantReciterTag').textContent =
+        `AI人声普通话（${voiceName} · 随句高亮）`;
+    } else {
+      // 完整保留：观成法师粤语 28 品全经跟读原声（本地优先 + 云端自动兜底）
+      this.chapterWindow = { start: 0, end: 1 };
+      this.pendingAudioSentence = null;
+      const tracks = [];
+      if (ch.no === 25 && zenAudio.chantAudio.canPlayType('audio/mp4; codecs="mp4a.40.2"')) {
+        tracks.push({ url: assetUrl('assets/audio/lotus_ch25_pumenpin_human.m4a'), remote: false });
+      }
+      if (ch.localAudioUrl) tracks.push({ url: assetUrl(ch.localAudioUrl), remote: false });
+      if (ch.remoteAudioUrl) tracks.push({ url: ch.remoteAudioUrl, remote: true });
+      const track = tracks.shift();
+      if (this.importedChantUrl) {
+        URL.revokeObjectURL(this.importedChantUrl);
+        this.importedChantUrl = null;
+      }
+      this.chantFallbacks = tracks;
+      zenAudio.loadChantTrack(track?.url);
+      this._describeNativeChant(track?.remote);
+    }
+
+    this._fillAnchorForm();
+    if (sentenceIndex !== null && this.sentences[sentenceIndex]) this._jumpToSentence(sentenceIndex);
+    else if (remember) this._rememberReading();
+  }
+
+  _getCalibrationKey() {
+    return `${this.chantDialect}_${this.currentPinNo}`;
+  }
+
+  _getCalibrationOffsetSec() {
+    const key = this._getCalibrationKey();
+    if (typeof this.state.chantCalibrations[key] === 'number') {
+      return this.state.chantCalibrations[key];
+    }
+    // 粤语分品录音开头约有 8 秒报品题，默认微调 -8 秒让第一句精准落点
+    return this.chantDialect === 'cantonese' ? -8 : 0;
+  }
+
+  _updateCalibrationTag() {
+    const off = this._getCalibrationOffsetSec();
+    const el = document.getElementById('calOffsetTag');
+    if (el) el.textContent = `${off >= 0 ? '+' : ''}${Math.round(off)}s`;
+  }
+
+  _adjustCalibration(deltaSec) {
+    const key = this._getCalibrationKey();
+    const next = Math.round((this._getCalibrationOffsetSec() + deltaSec) * 10) / 10;
+    this.state.chantCalibrations[key] = next;
+    saveState(this.state);
+    this._updateCalibrationTag();
+    this._rebuildChantTiming();
+    this._syncWordByWord();
+    this.showToast(`字幕已校准：${next >= 0 ? '+' : ''}${next} 秒`);
+  }
+
+  _getAnchorKey() {
+    const source = this.isRemoteChant ? 'remote' : 'local';
+    return `${this.currentPinNo}:${source}`;
+  }
+
+  _getChantAnchors() {
+    if (this.chantDialect === 'custom_local') return this.importedChantAnchors || [];
+    return this.state.chantAnchors?.[this._getAnchorKey()] || [];
+  }
+
+  _saveChantAnchors(anchors) {
+    if (this.chantDialect === 'custom_local') this.importedChantAnchors = anchors;
+    else {
+      this.state.chantAnchors ||= {};
+      this.state.chantAnchors[this._getAnchorKey()] = anchors;
+      saveState(this.state);
+    }
+    this._rebuildChantTiming();
+    this._syncAnchorForm();
+    this._syncWordByWord();
+  }
+
+  _fillAnchorForm() {
+    const form = document.getElementById('chantAnchorTools');
+    form.hidden = this.chantDialect === 'mandarin_ai';
+    if (form.hidden) return;
+    const target = document.getElementById('chantAnchorTarget');
+    const options = this.sentences.flatMap(({ text }, index) => /[\p{L}\p{N}]/u.test(text)
+      ? [new Option(`${index + 1} · ${Array.from(text).slice(0, 20).join('')}`, index)]
+      : []);
+    target.replaceChildren(...options);
+    target.value = options.find(({ value }) => Number(value) >= this.activeSentIdx)?.value || '';
+    if (target.selectedIndex < 0 && options.length) target.selectedIndex = 0;
+    this._syncAnchorForm();
+  }
+
+  _syncAnchorForm() {
+    const anchors = this._getChantAnchors();
+    const target = Number(document.getElementById('chantAnchorTarget').value);
+    document.getElementById('removeChantAnchorBtn').disabled = !anchors.some(({ index }) => index === target);
+    document.getElementById('chantAnchorCount').textContent =
+      anchors.length ? `已标记 ${anchors.length} 句，其余句子按相邻标记估算。` : '当前字幕按录音时长估算。';
+  }
+
+  _markChantSentence() {
+    const audio = zenAudio.chantAudio;
+    const target = Number(document.getElementById('chantAnchorTarget').value);
+    if (!this.sentences[target] || !Number.isFinite(audio.duration) || audio.duration <= 0
+      || this.chantDialect === 'mandarin_ai') return;
+    const time = Math.min(audio.duration - 0.01, Math.round(audio.currentTime * 100) / 100);
+    const anchors = placeChantAnchor(this._getChantAnchors(), target, time);
+    if (!anchors) {
+      this.showToast('此时间点与前后标记顺序冲突');
+      return;
+    }
+    this._saveChantAnchors(anchors);
+    this.showToast(`已标记第 ${target + 1} 句起点 · ${formatClock(time)}`);
+  }
+
+  _rebuildChantTiming() {
+    const audio = zenAudio.chantAudio;
+    this.chantTiming = buildChantTiming(
+      this.sentences,
+      audio.duration * (this.chapterWindow.end - this.chapterWindow.start),
+      this._getCalibrationOffsetSec(),
+      this._getChantAnchors(),
+    );
+  }
+
+  _startSubtitleRaf() {
+    this._stopSubtitleRaf();
+    const tick = () => {
+      if (zenAudio.chantAudio.paused) return;
+      this._syncWordByWord();
+      this.subtitleRaf = requestAnimationFrame(tick);
+    };
+    this.subtitleRaf = requestAnimationFrame(tick);
+  }
+
+  _stopSubtitleRaf() {
+    if (this.subtitleRaf) {
+      cancelAnimationFrame(this.subtitleRaf);
+      this.subtitleRaf = null;
+    }
+  }
+
+  _syncWordByWord() {
+    const audio = zenAudio.chantAudio;
+    if (!audio.duration || this.sentences.length === 0) return;
+
+    const time = audio.currentTime - audio.duration * this.chapterWindow.start;
+    const starts = this.chantTiming?.length ? this.chantTiming : [];
+    if (!starts.length) return;
+    const next = starts.findIndex((start) => start > time);
+    const sIdx = Math.max(0, next === -1 ? starts.length - 1 : next - 1);
+    if (sIdx !== this.activeSentIdx || this.activeCharIdx !== -1) {
+      this._renderActiveSentenceWordHighlight(sIdx, -1, sIdx !== this.activeSentIdx);
+    }
+  }
+
+  _renderActiveSentenceWordHighlight(sIdx, cIdx, shouldScroll, remember = true) {
+    const prevSent = this.sentences[this.activeSentIdx];
+    const nextSent = this.sentences[sIdx];
+    if (!nextSent) return;
+
+    // 离开旧句时恢复纯文本节点，保证上万字长品 60fps 零卡顿
+    if (prevSent && prevSent !== nextSent) {
+      prevSent.el.classList.remove('sentence-active');
+      prevSent.el.textContent = prevSent.displayText;
+    }
+
+    this.activeSentIdx = sIdx;
+    this.activeCharIdx = cIdx;
+    if (remember) this._rememberReading();
+
+    nextSent.el.classList.add('sentence-active');
+    nextSent.el.innerHTML = nextSent.chars
+      .map((ch, i) => {
+        const cls = i < cIdx ? 'sutra-char char-passed' : i === cIdx ? 'sutra-char char-current' : 'sutra-char';
+        return `<span class="${cls}">${this._escape(ch)}</span>`;
+      })
+      .join('');
+
+    // 同步更新底部单句大字逐字提词条
+    const strip = document.getElementById('liveSubtitleStrip');
+    if (strip) {
+      strip.innerHTML = nextSent.chars
+        .map((ch, i) => {
+          const cls = i < cIdx ? 'sub-passed' : i === cIdx ? 'sub-current' : '';
+          return `<span class="${cls}">${this._escape(ch)}</span>`;
+        })
+        .join('');
+    }
+
+    if (shouldScroll) {
+      const reader = document.getElementById('chantSutraScroll');
+      const readerBounds = reader.getBoundingClientRect();
+      const sentenceBounds = nextSent.el.getBoundingClientRect();
+      reader.scrollTo({
+        top: reader.scrollTop + sentenceBounds.top - readerBounds.top
+          - (reader.clientHeight - sentenceBounds.height) / 2,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+    }
+  }
+
+  _rememberReading() {
+    const point = this.state.readingPoint;
+    if (point?.pinNo === this.currentPinNo && point.sentenceIndex === this.activeSentIdx) return;
+    this.state.readingPoint = { pinNo: this.currentPinNo, sentenceIndex: this.activeSentIdx };
+    saveState(this.state);
+  }
+
+  _setChantStatus(message, options = false) {
+    this.chantStatusMessage = message;
+    document.getElementById('chantPlaybackStatus').textContent = message;
+    document.getElementById('chantFailureActions').hidden = !options;
+  }
+
+  _pauseChant(message) {
+    this._stopAutoMuyu?.();
+    const wasActive = this.aiChanting || zenAudio.chantRequested;
+    if (!wasActive) return;
+    clearTimeout(this._chantLoadTimer);
+    if (this.aiChanting) this._stopAIChant();
+    zenAudio.stopChantPlay();
+    this._stopSubtitleRaf();
+    document.getElementById('toggleChantPlayBtn').textContent = '继续跟诵';
+    this._setChantStatus(message);
+  }
+
+  _failNativeChant(message = '领诵暂不可用。') {
+    zenAudio.stopChantPlay();
+    this._stopSubtitleRaf();
+    this._stopAutoMuyu?.();
+    clearTimeout(this._chantLoadTimer);
+    document.getElementById('toggleChantPlayBtn').textContent = '重试领诵';
+    this._setChantStatus(message, true);
+  }
+
+  _describeNativeChant(remote) {
+    this.isRemoteChant = remote;
+    document.getElementById('chantReciterTag').textContent =
+      `观成法师 · 粤语${remote ? '远端' : '本地'}领诵 · 字幕时间可校准`;
+  }
+
+  _pickBestMandarinAIVoice() {
+    if (!window.speechSynthesis) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    const preferred = [
+      (v) => /zh[-_]CN/i.test(v.lang) && /enhanced|premium|neural|natural|xiaoxiao|yunjian|yunxi|tingting/i.test(v.name),
+      (v) => /zh[-_]CN/i.test(v.lang) && /tingting|sinji|meijia|google/i.test(v.name),
+      (v) => /zh[-_]CN/i.test(v.lang),
+      (v) => /^zh/i.test(v.lang),
+    ];
+    for (const rule of preferred) {
+      const hit = voices.find(rule);
+      if (hit) {
+        this.aiVoice = hit;
+        return hit;
+      }
+    }
+    return null;
+  }
+
+  _stopAIChant() {
+    this.aiChanting = false;
+    clearTimeout(this.aiStartTimeout);
+    clearTimeout(this.aiNextTimeout);
+    zenAudio.setExternalChantActive(false);
+    if (this.aiGlideRaf) {
+      cancelAnimationFrame(this.aiGlideRaf);
+      this.aiGlideRaf = null;
+    }
+    if (this.aiUtterance) {
+      this.aiUtterance.onstart = null;
+      this.aiUtterance.onend = null;
+      this.aiUtterance.onerror = null;
+      this.aiUtterance.onboundary = null;
+      this.aiUtterance = null;
+    }
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+  }
+
+  _updateAIProgress(sentence, elapsed = 0) {
+    const total = this.sentences.at(-1)?.endWeight || 1;
+    const position = Math.min(sentence.endWeight, sentence.startWeight + elapsed / 0.31);
+    document.getElementById('chantProgressRange').value = Math.round(position / total * 1000);
+    document.getElementById('chantTimeCur').textContent = formatClock(position * 0.31);
+  }
+
+  _failAIChant(message) {
+    this._stopAIChant();
+    const play = document.getElementById('toggleChantPlayBtn');
+    play.textContent = '重试跟诵';
+    this._setChantStatus(message);
+  }
+
+  _startAIChant(startIdx = 0) {
+    if (zenAudio.muted || document.hidden || REALMS[this.realmIdx].id !== 'chant') return;
+    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function') {
+      this._failAIChant('此浏览器暂不支持普通话语音。可继续默读，或在「更多」切换粤语领诵。');
+      return;
+    }
+    if (!this.sentences.length) return;
+    this._stopAIChant();
+    zenAudio.stopChantPlay();
+    this._stopSubtitleRaf();
+    if (!this.aiVoice) this._pickBestMandarinAIVoice();
+    this.aiChanting = true;
+    document.getElementById('toggleChantPlayBtn').textContent = '取消准备';
+    this._setChantStatus('正在准备普通话语音…');
+    this._speakAISentence(Math.max(0, Math.min(this.sentences.length - 1, startIdx)));
+  }
+
+  _speakAISentence(sIdx) {
+    if (!this.aiChanting) return;
+    const sent = this.sentences[sIdx];
+    if (!sent) {
+      this._stopAIChant();
+      this.aiChapterComplete = true;
+      document.getElementById('toggleChantPlayBtn').textContent = '重诵本品（AI逐字）';
+      this._setChantStatus('本品跟诵完成');
+      this.state.stats.chantsCompleted = (this.state.stats.chantsCompleted || 0) + 1;
+      saveState(this.state);
+      this._syncUserUI();
+      zenAudio.playSingingBowl(240, 4.5);
+      return;
+    }
+
+    this._renderActiveSentenceWordHighlight(sIdx, -1, true);
+    this._updateAIProgress(sent);
+    const utt = new SpeechSynthesisUtterance(sent.text);
+    utt.lang = 'zh-CN';
+    utt.rate = 0.78;
+    utt.pitch = 0.90;
+    if (this.aiVoice) utt.voice = this.aiVoice;
+    this.aiUtterance = utt;
+
+    const active = () => this.aiChanting && this.aiUtterance === utt;
+    const estimate = Math.max(0.9, sent.weightSum * 0.31);
+    let startedAt = null;
+    let lastChar = -1;
+    const highlight = (char) => {
+      if (char <= lastChar) return;
+      lastChar = char;
+      this._renderActiveSentenceWordHighlight(sIdx, char, false);
+    };
+    const failed = () => {
+      if (active()) this._failAIChant('普通话语音未能播放。可重试、继续默读，或在「更多」切换粤语领诵。');
+    };
+
+    const tick = (now) => {
+      if (!active()) return;
+      const elapsed = Math.max(0, (now - startedAt) / 1000);
+      this._updateAIProgress(sent, Math.min(elapsed, estimate));
+      this.aiGlideRaf = requestAnimationFrame(tick);
+    };
+
+    utt.onstart = () => {
+      if (!active()) return;
+      clearTimeout(this.aiStartTimeout);
+      startedAt = performance.now();
+      zenAudio.setExternalChantActive(true);
+      document.getElementById('toggleChantPlayBtn').textContent = '暂停跟诵（AI逐字）';
+      this._setChantStatus('');
+      this.aiGlideRaf = requestAnimationFrame(tick);
+    };
+
+    utt.onboundary = (event) => {
+      if (!active() || !Number.isInteger(event.charIndex) || event.charIndex < 0) return;
+      if (event.charIndex === 0) return;
+      const index = Array.from(sent.text.slice(0, event.charIndex)).length;
+      highlight(Math.min(index, sent.chars.length - 1));
+    };
+
+    utt.onend = () => {
+      if (!active()) return;
+      clearTimeout(this.aiStartTimeout);
+      cancelAnimationFrame(this.aiGlideRaf);
+      this.aiGlideRaf = null;
+      if (lastChar >= 0) highlight(sent.chars.length - 1);
+      this._updateAIProgress(sent, estimate);
+      this.aiNextTimeout = setTimeout(() => this._speakAISentence(sIdx + 1), 160);
+    };
+
+    utt.onerror = failed;
+    this.aiStartTimeout = setTimeout(failed, 5000);
+    try {
+      window.speechSynthesis.speak(utt);
+    } catch {
+      failed();
+    }
+  }
+
+  _jumpToSentence(sIdx) {
+    const sent = this.sentences[sIdx];
+    if (!sent) return;
+    if (this.chantDialect === 'mandarin_ai') {
+      if (this.aiChanting) {
+        this._startAIChant(sIdx);
+      } else {
+        this._renderActiveSentenceWordHighlight(sIdx, -1, true);
+        this._updateAIProgress(sent);
+      }
+      return;
+    }
+    this._renderActiveSentenceWordHighlight(sIdx, -1, true);
+    const audio = zenAudio.chantAudio;
+    if (audio.duration > 0) {
+      const win = this.chapterWindow;
+      const winStartSec = audio.duration * win.start;
+      const winDurSec = Math.max(1, audio.duration * (win.end - win.start));
+      const position = this.chantTiming?.[sIdx] ?? (sent.startRatio * winDurSec - this._getCalibrationOffsetSec());
+      const targetSec = winStartSec + position;
+      audio.currentTime = Math.max(0, Math.min(audio.duration - 0.01, targetSec));
+    } else {
+      this.pendingAudioSentence = sIdx;
+    }
+  }
+
+  _spawnFloatMerit() {
+    const words = ['梵音清净 +1', '功德 +1', '心安 +1', '法喜 +1'];
+    const span = document.createElement('span');
+    span.className = 'float-merit';
+    span.textContent = words[Math.floor(Math.random() * words.length)];
+    document.getElementById('chantAudioBar').appendChild(span);
+    setTimeout(() => span.remove(), 950);
+  }
+
+  _renderEncyclopediaModal() {
+    const body = document.getElementById('sutraEncyclopediaBody');
+    const ov = LOTUS_SUTRA_OVERVIEW;
+    body.innerHTML = `
+      <div class="info-section-block">
+        <h4>一、译本与法藏地位</h4>
+        <p><strong>${ov.meta}</strong></p>
+        <p style="margin-top:6px;">${ov.essence}</p>
+      </div>
+      <div class="info-section-block">
+        <h4>二、全经七卷二十八品结构</h4>
+        <ul style="padding-left:18px;">
+          ${ov.fasciclesInfo.map((f) => `<li><strong style="color:var(--gold-bright);">${f.vol}（${f.pins}）</strong>：${f.theme}</li>`).join('')}
+        </ul>
+      </div>
+      <div class="info-section-block">
+        <h4>三、著名的「法华七喻」全解</h4>
+        <ul style="padding-left:18px;">
+          ${ov.sevenParables.map((p) => `<li><strong style="color:var(--gold-bright);">${p.name}</strong>：${p.desc}</li>`).join('')}
+        </ul>
+      </div>
+    `;
+  }
+
+  /* ========================================================================
+     第六重：熟宣抄经室（独立写经房间 · 乌丝栏手写体长卷 · 二十八品任选）
+     ======================================================================== */
+  _initCopyRoomLayer() {
+    document.getElementById('copyChapterSelect').addEventListener('change', (event) => {
+      this.copyPinNo = Number(event.target.value);
+      this.copyParaIdx = 0;
+      this.copySentenceIdx = null;
+      this.copyPageIdx = 0;
+      this._syncCopyScrollContent();
+      zenAudio.playWaterDrop();
+    });
+
+    document.getElementById('prevCopyVerseBtn').addEventListener('click', () => this._stepCopyPassage(-1));
+    document.getElementById('nextCopyVerseBtn').addEventListener('click', () => this._stepCopyPassage(1));
+
+    document.getElementById('clearCopyScrollBtn').addEventListener('click', () => {
+      this.copyCanvas.clear();
+      zenAudio.playWaterDrop();
+    });
+
+    const redoCharBtn = document.getElementById('redoCopyCharBtn');
+    if (redoCharBtn) {
+      redoCharBtn.addEventListener('click', () => {
+        this.copyCanvas.clearCurrentChar();
+        zenAudio.playWaterDrop();
+      });
+    }
+
+    const commitCharBtn = document.getElementById('commitCopyCharBtn');
+    if (commitCharBtn) {
+      commitCharBtn.addEventListener('click', () => {
+        if (!this.copyCanvas.writeNextStroke()) {
+          this.showToast('请先在米字格运笔');
+        }
+      });
+    }
+
+    document.getElementById('saveCopyScrollBtn').addEventListener('click', () => {
+      if (!this.copyCanvas.hasWritten) {
+        this.showToast('请先在米字格落笔');
+        return;
+      }
+      const sealTxt = getSealText(this.state.user?.name);
+      this.copyCanvas.stampSeal(sealTxt);
+      zenAudio.playSealStamp();
+      setTimeout(() => zenAudio.playLotusChime(true), 220);
+
+      const ch = this._getCopyChapter();
+      const excerpt = this.copyCanvas.verseText.slice(0, 18);
+      this.state.copies.unshift({
+        id: `cp_${Date.now()}`,
+        verse: `《${ch ? ch.title : '妙法莲华经'}》手写卷：${excerpt}……`,
+        date: formatDate(),
+      });
+      saveState(this.state);
+      this._syncUserUI();
+      this.showToast('已钤朱砂印，抄经记录收入藏经匣');
+    });
+  }
+
+  _populateCopyRoomSelector() {
+    if (!this.lotusSutra) return;
+    const sel = document.getElementById('copyChapterSelect');
+    sel.innerHTML = this.lotusSutra.chapters
+      .map((ch) => `<option value="${ch.no}" ${ch.no === this.copyPinNo ? 'selected' : ''}>第${ch.no}品 · ${ch.title}</option>`)
+      .join('');
+    this._syncCopyScrollContent();
+  }
+
+  _getCopyChapter() {
+    if (!this.lotusSutra) return null;
+    return this.lotusSutra.chapters.find((c) => c.no === this.copyPinNo) || this.lotusSutra.chapters[24];
+  }
+
+  async _openCopyDraft(point = this.state.copyPoint) {
+    if (!await this._ensureLotusSutraLoaded()) return;
+    if (point) {
+      this.copyPinNo = point.pinNo;
+      this.copyParaIdx = point.paragraphIndex;
+      this.copySentenceIdx = point.sentenceIndex;
+      this.copyPageIdx = point.pageIndex;
+      document.getElementById('copyChapterSelect').value = String(this.copyPinNo);
+      this._syncCopyScrollContent();
+      this._saveCopyDraft(true);
+    }
+    this.goToRealm(5, () => document.getElementById('copyChapterSelect').focus({ preventScroll: true }));
+  }
+
+  _getCopyPassage() {
+    const chapter = this._getCopyChapter();
+    if (!chapter) return null;
+    const paragraph = chapter.paragraphs[this.copyParaIdx];
+    if (!paragraph) return null;
+    const text = this.copySentenceIdx === null
+      ? paragraph.text
+      : splitSutraParagraph(paragraph)[this.copySentenceIdx] || paragraph.text;
+    return { chapter, chars: Array.from(text.matchAll(/[\p{Unified_Ideograph}〇]/gu), ([char]) => char) };
+  }
+
+  _stepCopyPassage(delta) {
+    const passage = this._getCopyPassage();
+    if (!passage) return;
+    const nextPage = this.copyPageIdx + delta;
+    if (nextPage >= 0 && nextPage * 42 < passage.chars.length) {
+      this.copyPageIdx = nextPage;
+    } else {
+      const nextParagraph = this.copyParaIdx + delta;
+      if (nextParagraph < 0 || nextParagraph >= passage.chapter.paragraphs.length) return;
+      this.copyParaIdx = nextParagraph;
+      this.copySentenceIdx = null;
+      this.copyPageIdx = 0;
+    }
+    this._syncCopyScrollContent();
+    zenAudio.playWaterDrop();
+  }
+
+  _syncCopyScrollContent() {
+    const passage = this._getCopyPassage();
+    if (!passage) return;
+    const { chapter, chars } = passage;
+    const pageCount = Math.max(1, Math.ceil(chars.length / 42));
+    const excerpt = chars.slice(this.copyPageIdx * 42, (this.copyPageIdx + 1) * 42).join('');
+    const point = this._getCopyPoint();
+    this.copyPassageKey = this._copyPointKey(point);
+    document.getElementById('copyProgressLabel').textContent =
+      `第 ${this.copyParaIdx + 1} / ${chapter.paragraphs.length} 节`
+      + (this.copySentenceIdx === null ? '' : ' · 当前经句')
+      + (pageCount > 1 ? ` · 第 ${this.copyPageIdx + 1} / ${pageCount} 页` : '');
+    document.getElementById('prevCopyVerseBtn').textContent = this.copyPageIdx ? '上一页' : '上一节经文';
+    document.getElementById('nextCopyVerseBtn').textContent =
+      this.copyPageIdx + 1 < pageCount ? '下一页' : '下一节经文';
+    const draft = this.state.copyDrafts[this.copyPassageKey];
+    this.restoringCopy = true;
+    try {
+      this.copyCanvas.setPassage(excerpt, chapter.title, draft);
+    } finally {
+      this.restoringCopy = false;
+    }
+  }
+
+  _getCopyPoint() {
+    return {
+      pinNo: this.copyPinNo,
+      paragraphIndex: this.copyParaIdx,
+      sentenceIndex: this.copySentenceIdx,
+      pageIndex: this.copyPageIdx,
+    };
+  }
+
+  _copyPointKey(point) {
+    return `${point.pinNo}:${point.paragraphIndex}:${point.sentenceIndex ?? 'all'}:${point.pageIndex}`;
+  }
+
+  _saveCopyDraft(rememberEmpty = false) {
+    const key = this.copyPassageKey;
+    const drafts = this.state.copyDrafts;
+    const draft = this.copyCanvas.getDraft();
+    if (!rememberEmpty && !draft.cells.length && !draft.activeIdx && !drafts[key]) return;
+    if (JSON.stringify(drafts[key]) === JSON.stringify(draft)
+      && this._copyPointKey(this.state.copyPoint || {}) === key) return;
+    delete drafts[key];
+    drafts[key] = draft;
+    if (Object.keys(drafts).length > 8) delete drafts[Object.keys(drafts)[0]];
+    this.state.copyPoint = this._getCopyPoint();
+    saveState(this.state);
+  }
+
+  /* ========================================================================
+     第七重：苍松崖舍
+     ======================================================================== */
+  _initHutLayer() {
+    const qinBox = document.getElementById('guqinStrings');
+    const stringEntries = [];
+    const lastPluckAt = new Map();
+
+    const triggerString = (entry, { clientX = null, velocity = 1 } = {}) => {
+      const now = performance.now();
+      if (now - (lastPluckAt.get(entry.idx) || 0) < 55) return;
+      lastPluckAt.set(entry.idx, now);
+
+      let position = 0.5;
+      if (clientX !== null && entry.wire) {
+        const wRect = entry.wire.getBoundingClientRect();
+        if (wRect.width > 0) {
+          position = Math.max(0.05, Math.min(0.95, (clientX - wRect.left) / wRect.width));
+          entry.row.style.setProperty('--pluck-x', `${(position * 100).toFixed(1)}%`);
+        }
+      }
+
+      zenAudio.playGuqinNote(entry.idx, { velocity, position });
+      vibrate(8);
+
+      clearTimeout(entry.timer);
+      entry.row.classList.remove('plucked');
+      void entry.row.offsetWidth;
+      entry.row.classList.add('plucked');
+      entry.timer = setTimeout(() => entry.row.classList.remove('plucked'), 480);
+    };
+
+    // 根据起止 Y 坐标检测手指/鼠标扫过的所有琴弦（支持快速上下扫弦、来回拂弦与多指撮音）
+    const strumSegment = (prevY, curY, clientX) => {
+      const goingDown = curY >= prevY;
+      const minY = Math.min(prevY, curY);
+      const maxY = Math.max(prevY, curY);
+      const velocity = Math.min(1.25, Math.max(0.6, Math.abs(curY - prevY) / 14));
+      const ordered = goingDown ? stringEntries : [...stringEntries].reverse();
+      ordered.forEach((entry) => {
+        const r = entry.row.getBoundingClientRect();
+        const midY = r.top + r.height * 0.5;
+        if (midY >= minY - 4 && midY <= maxY + 4) {
+          triggerString(entry, { clientX, velocity });
+        }
+      });
+    };
+
+    const hitAtPoint = (clientX, clientY) => {
+      for (const entry of stringEntries) {
+        const r = entry.row.getBoundingClientRect();
+        if (clientY >= r.top - 2 && clientY <= r.bottom + 2) {
+          triggerString(entry, { clientX, velocity: 0.95 });
+          return;
+        }
+      }
+    };
+
+    GUQIN_STRINGS.forEach((st) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'qin-string-row';
+      row.dataset.stringIdx = String(st.idx);
+      row.innerHTML = `<span class="qin-string-label">${st.name}</span><span class="qin-wire" aria-hidden="true"></span>`;
+      const entry = { idx: st.idx, row, wire: row.querySelector('.qin-wire'), timer: null };
+      stringEntries.push(entry);
+
+      row.addEventListener('click', (event) => {
+        if (event.detail === 0) triggerString(entry, { velocity: 0.95 });
+      });
+      qinBox.appendChild(row);
+    });
+
+    // 移动端原生多指触摸：支持单指/多指扫弦（touchmove 逐弦连贯触发）
+    const activeTouches = new Map();
+    qinBox.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      for (const t of Array.from(e.changedTouches)) {
+        activeTouches.set(t.identifier, t.clientY);
+        hitAtPoint(t.clientX, t.clientY);
+      }
+    }, { passive: false });
+
+    qinBox.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of Array.from(e.changedTouches)) {
+        const prevY = activeTouches.has(t.identifier) ? activeTouches.get(t.identifier) : t.clientY;
+        strumSegment(prevY, t.clientY, t.clientX);
+        activeTouches.set(t.identifier, t.clientY);
+      }
+    }, { passive: false });
+
+    const clearEndedTouches = (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        activeTouches.delete(t.identifier);
+      }
+    };
+    qinBox.addEventListener('touchend', clearEndedTouches);
+    qinBox.addEventListener('touchcancel', clearEndedTouches);
+
+    // 桌面端鼠标按住扫弦（支持高速扫过全部七弦）
+    let mouseStrumming = false;
+    let lastMouseY = 0;
+    qinBox.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      mouseStrumming = true;
+      lastMouseY = e.clientY;
+      hitAtPoint(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!mouseStrumming) return;
+      if ((e.buttons & 1) === 0) {
+        mouseStrumming = false;
+        return;
+      }
+      const b = qinBox.getBoundingClientRect();
+      if (e.clientX >= b.left - 24 && e.clientX <= b.right + 24) {
+        strumSegment(lastMouseY, e.clientY, e.clientX);
+      }
+      lastMouseY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => {
+      mouseStrumming = false;
+    });
+
+    document.getElementById('hutGoChantBtn').addEventListener('click', () => {
+      const point = this.state.readingPoint;
+      this.goToRealm(4, async () => {
+        if (point && await this._ensureLotusSutraLoaded() && this.realmIdx === 4) {
+          this._selectChantChapter(point.pinNo, point.sentenceIndex);
+          this.sentences[this.activeSentIdx]?.el.focus({ preventScroll: true });
+        }
+      });
+    });
+
+    document.getElementById('hutGoCopyBtn').addEventListener('click', () => this._openCopyDraft());
+    document.getElementById('collectionStartCopyBtn').addEventListener('click', () => {
+      this._closeModal('collectionModal');
+      this._openCopyDraft();
+    });
+
+    document.getElementById('openCollectionBtn').addEventListener('click', () => {
+      this._renderCollection();
+      this._openModal('collectionModal');
+    });
+  }
+
+  _renderCollection() {
+    const box = document.getElementById('collectionList');
+    const items = [
+      ...this.state.copies.map((c) => ({ kind: '手写经卷', text: c.verse, date: c.date })),
+      ...this.state.oracles.map((o) => ({ kind: `白描灵签 · ${o.title}`, text: o.verse, date: o.date })),
+    ];
+    document.getElementById('collectionStartCopyBtn').hidden = items.length > 0;
+    if (items.length === 0) {
+      box.innerHTML = `<p style="text-align:center;color:var(--text-mist);padding:30px 0;">藏经匣尚空。抄完一段并钤印，就能在这里找到经卷。</p>`;
+      return;
+    }
+    const sealText = getSealText(this.state.user?.name);
+    const hollow = this.state.user?.sealStyle === 'hollow' ? 'hollow' : '';
+    box.innerHTML = items
+      .map(
+        (it) => `
+        <div class="collection-item">
+          <div>
+            <p style="line-height:1.6;">${this._escape(it.text)}</p>
+            <small style="color:#6b5030;font-size:11px;font-family:var(--font-serif);">${it.kind} · ${it.date}</small>
+          </div>
+          <div class="cinnabar-seal ${hollow}">${sealText}</div>
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  _initModals() {
+    this.dialogTriggers = new WeakMap();
+    document.querySelectorAll('[data-close]').forEach((button) => {
+      if (!button.hasAttribute('aria-label')) button.setAttribute('aria-label', '关闭窗口');
+      button.addEventListener('click', () => this._closeModal(button.dataset.close));
+    });
+    document.querySelectorAll('.modal-backdrop').forEach((dialog) => {
+      dialog.inert = true;
+      dialog.tabIndex = -1;
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      const title = dialog.querySelector('h3, .ritual-scene-footer strong');
+      if (title) {
+        if (!title.id) title.id = `${dialog.id}Title`;
+        dialog.setAttribute('aria-labelledby', title.id);
+      }
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) this._closeModal(dialog.id);
+      });
+      dialog.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          this._closeModal(dialog.id);
+          return;
+        }
+        if (event.key !== 'Tab') return;
+        const controls = [...dialog.querySelectorAll('button, input, textarea, select, a[href], [tabindex="0"]')]
+          .filter((control) => !control.disabled && control.getClientRects().length
+            && getComputedStyle(control).visibility === 'visible');
+        const first = controls[0] || dialog;
+        const last = controls[controls.length - 1] || dialog;
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+          event.preventDefault();
+          last.focus({ preventScroll: true });
+        } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
+          event.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      });
+    });
+  }
+
+  _openModal(id) {
+    const dialog = document.getElementById(id);
+    if (dialog.classList.contains('open')) return;
+    this.dialogTriggers.set(dialog, document.activeElement);
+    dialog.inert = false;
+    dialog.classList.add('open');
+    const initialControl = dialog.querySelector('[data-close]') || dialog;
+    initialControl.focus({ preventScroll: true });
+    if (!dialog.contains(document.activeElement)) {
+      requestAnimationFrame(() => {
+        if (dialog.classList.contains('open') && !dialog.contains(document.activeElement)) {
+          initialControl.focus({ preventScroll: true });
+        }
+      });
+    }
+  }
+
+  _closeModal(id) {
+    const dialog = document.getElementById(id);
+    if (!dialog.classList.contains('open')) return;
+    dialog.classList.remove('open');
+    dialog.inert = true;
+    const trigger = this.dialogTriggers.get(dialog);
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    this.dialogTriggers.delete(dialog);
+  }
+
+  _syncUserUI() {
+    const u = this.state.user;
+    const prog = getCultivationProgress(this._calcMeritScore());
+    const rank = prog.current.title;
+
+    if (typeof this._lastRankLevel === 'number' && prog.current.level > this._lastRankLevel) {
+      this._lastRankLevel = prog.current.level;
+      zenAudio.playLotusChime(true);
+      setTimeout(() => {
+        this.showToast(`善哉！静修晋阶至「${prog.current.title}」`);
+      }, 420);
+    } else {
+      this._lastRankLevel = prog.current.level;
+    }
+
+    if (u) {
+      document.getElementById('hudUserName').textContent = u.name;
+      document.getElementById('hutRealmRank').textContent = rank;
+      document.getElementById('hutUserTitle').textContent = `${u.name}的苍松崖舍`;
+      document.getElementById('hutJoinDate').textContent = `结缘于 ${formatDate(u.joinedAt)} · 叩钟 ${this.state.stats.bells} 响`;
+      const seal = document.getElementById('hutUserSeal');
+      seal.textContent = getSealText(u.name);
+      seal.classList.toggle('hollow', u.sealStyle === 'hollow');
+    } else {
+      document.getElementById('hudUserName').textContent = '居士录名';
+      document.getElementById('hutRealmRank').textContent = rank;
+      document.getElementById('hutUserTitle').textContent = '游客的苍松崖舍';
+      document.getElementById('hutJoinDate').textContent = '记录保存在当前浏览器，录名后会沿用。';
+      const seal = document.getElementById('hutUserSeal');
+      seal.textContent = '访客';
+      seal.classList.remove('hollow');
+    }
+
+    document.getElementById('hutGoChantBtn').textContent =
+      this.state.readingPoint ? '继续诵经' : '前往诵经堂';
+    document.getElementById('hutGoCopyBtn').textContent =
+      this.state.copyPoint ? '继续抄写' : '前往抄经室';
+
+    document.getElementById('statWorship').textContent = this.state.stats.worships;
+    document.getElementById('statIncense').textContent = this.state.stats.incenses;
+    document.getElementById('statWishes').textContent = this.state.wishes.length;
+    document.getElementById('statCopies').textContent = this.state.copies.length;
+  }
+
+  _escape(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new GuanyinWorldApp();
+});
