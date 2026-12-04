@@ -116,6 +116,11 @@ class GuanyinWorldApp {
     this._initRegistryFlow();
     this._initPilgrimageAxis();
     this._initRealmSwipe();
+    document.getElementById('worldViewport').addEventListener('contextmenu', (event) => {
+      if (event.target.closest('button, [role="button"], [role="tab"], a[href], summary, .choice-card, .niche-cell')) {
+        event.preventDefault();
+      }
+    });
     this._initPanoramaLayer();
     this._initGateLayer();
     this._initPondLayer();
@@ -1668,6 +1673,7 @@ class GuanyinWorldApp {
     const resetProgress = () => bowBtn.style.setProperty('--bow-pct', '0%');
     let progressResetTimer;
     let heldBowCompleted = false;
+    let activeBowTouch = null;
 
     const completeBow = () => {
       bowBtn.style.setProperty('--bow-pct', '100%');
@@ -1684,8 +1690,7 @@ class GuanyinWorldApp {
       resetProgress();
     };
 
-    bowBtn.addEventListener('pointerdown', (event) => {
-      if (!event.isPrimary || event.button !== 0 || this.bowTimer) return;
+    const startHold = () => {
       clearTimeout(progressResetTimer);
       heldBowCompleted = false;
       bowBtn.classList.add('pressing');
@@ -1700,18 +1705,61 @@ class GuanyinWorldApp {
         stopHold();
         completeBow();
       }, 32);
-    });
+    };
 
-    window.addEventListener('pointerup', stopHold);
-    window.addEventListener('pointercancel', stopHold);
-    bowBtn.addEventListener('pointerleave', stopHold);
-    bowBtn.addEventListener('blur', stopHold);
+    // 触屏以抬指完成轻触，避免依赖长按后浏览器合成的 click。
+    const matchingTouch = (touches) => Array.from(touches)
+      .find((touch) => touch.identifier === activeBowTouch);
+    const isOverBow = ({ clientX, clientY }) => {
+      const { left, right, top, bottom } = bowBtn.getBoundingClientRect();
+      return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+    };
+    const cancelTouch = () => {
+      activeBowTouch = null;
+      stopHold();
+    };
+    bowBtn.addEventListener('touchstart', (event) => {
+      if (event.touches.length !== 1) {
+        cancelTouch();
+        return;
+      }
+      if (this.bowTimer || activeBowTouch !== null) return;
+      event.preventDefault();
+      activeBowTouch = event.changedTouches[0].identifier;
+      startHold();
+    }, { passive: false });
+    bowBtn.addEventListener('touchmove', (event) => {
+      const touch = matchingTouch(event.changedTouches);
+      if (touch && !isOverBow(touch)) cancelTouch();
+    }, { passive: true });
+    bowBtn.addEventListener('touchend', (event) => {
+      const touch = matchingTouch(event.changedTouches);
+      if (!touch) return;
+      event.preventDefault();
+      cancelTouch();
+      if (!heldBowCompleted && isOverBow(touch)) completeBow();
+    }, { passive: false });
+    bowBtn.addEventListener('touchcancel', cancelTouch);
+    bowBtn.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'touch' && event.isPrimary && event.button === 0 && !this.bowTimer) {
+        startHold();
+      }
+    });
+    const stopPointerHold = (event) => {
+      if (event.pointerType !== 'touch' && activeBowTouch === null) stopHold();
+    };
+    window.addEventListener('pointerup', stopPointerHold);
+    window.addEventListener('pointercancel', stopPointerHold);
+    bowBtn.addEventListener('pointerleave', stopPointerHold);
+    bowBtn.addEventListener('blur', cancelTouch);
+    window.addEventListener('blur', cancelTouch);
     bowBtn.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
       if (!event.repeat && !this.bowTimer) completeBow();
     });
     bowBtn.addEventListener('click', (event) => {
+      if (event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents) return;
       if (event.detail === 0 || !heldBowCompleted) completeBow();
     });
   }
@@ -1784,7 +1832,6 @@ class GuanyinWorldApp {
       ], { delay: 2500, duration: 3400, easing: 'ease-in-out' });
     }
 
-    if (reducedMotion) return;
     SANCTUARY_GOLD_FLECKS.slice(0, fleckCount).forEach(([x, y, size, angle], index) => {
       const fleck = document.createElement('span');
       fleck.className = 'sanctuary-bow-fleck';
@@ -1795,13 +1842,13 @@ class GuanyinWorldApp {
       glints.append(fleck);
 
       const drift = x < 50 ? -4 : 5;
-      const delay = duration * (0.10 + (index % 9) * 0.026);
+      const delay = 90 + (index % 9) * duration * 0.024;
       fleck.animate([
-        { opacity: 0, transform: 'translateY(-3px)' },
-        { opacity: 0.88 + (index % 3) * 0.06, offset: 0.34 + (index % 4) * 0.055 },
-        { opacity: 0.67, offset: 0.75 },
-        { opacity: 0, transform: `translate(${drift}px, 5px)` },
-      ], { delay, duration: (duration - delay) * (tier === 3 ? 0.76 : 0.93), easing: 'ease-in-out' });
+        { opacity: 0, transform: reducedMotion ? 'none' : 'translateY(-3px)', easing: 'ease-out' },
+        { opacity: 0.88 + (index % 3) * 0.06, offset: 0.18 + (index % 4) * 0.06, easing: 'ease-in-out' },
+        { opacity: 0.67, offset: 0.72, easing: 'ease-in-out' },
+        { opacity: 0, transform: reducedMotion ? 'none' : `translate(${drift}px, 5px)` },
+      ], { delay, duration: (duration - delay) * (tier === 3 ? 0.76 : 0.93) });
     });
   }
 
