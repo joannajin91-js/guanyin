@@ -47,6 +47,7 @@ canvas {
   will-change: opacity, transform;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
+  filter: drop-shadow(0 0 5px rgba(255, 190, 90, .92)) drop-shadow(0 0 13px rgba(255, 168, 58, .52));
 }
 
 /* 金片提亮：保证在明亮背景与 screen 混合下依然看得见 */
@@ -65,4 +66,37 @@ canvas {
 
 .sanctuary-bow-fleck.is-fallback {
   animation: sanctuaryFleckFallback 2.6s ease-in-out forwards;
+}
+
+/* 窄屏（iPhone 竖屏）：顶栏第二个按钮不再被挤出行外 */
+@media (max-width: 560px) {
+  .top-hud {
+    padding: 8px 10px 6px;
+    gap: 4px;
+  }
+  .hud-realm-center {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .hud-realm-center .realm-main-name {
+    font-size: 15px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hud-actions {
+    flex: 0 0 auto;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .hud-btn-label {
+    display: none;
+  }
+  .hud-labeled-btn {
+    padding: 0 8px;
+    min-width: 30px;
+    justify-content: center;
+  }
 }
