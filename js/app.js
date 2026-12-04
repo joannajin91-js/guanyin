@@ -1854,7 +1854,7 @@ class GuanyinWorldApp {
       fleck.className = 'sanctuary-bow-fleck';
       fleck.style.left = `${x}%`;
       fleck.style.top = `${y}%`;
-      fleck.style.setProperty('--fleck-size', `${Math.round(size * 1.15)}px`);
+      fleck.style.setProperty('--fleck-size', `${Math.round(size * 3.2)}px`);
       fleck.style.setProperty('--fleck-angle', `${angle}deg`);
       glints.append(fleck);
 
