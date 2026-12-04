@@ -1,0 +1,68 @@
+/* 移动端 / 微信内：彻底禁掉长按选择、拷贝与系统弹窗 */
+body,
+body *:not(input):not(textarea):not(select):not([contenteditable="true"]):not([contenteditable=""]) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+/* 输入类控件保留正常输入与编辑 */
+input,
+textarea,
+select,
+[contenteditable="true"],
+[contenteditable=""] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
+
+/* 点按时不再出现灰色高亮块 */
+button,
+a,
+[role="button"],
+.choice-card,
+.niche-cell {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 图片、画布禁止拖拽与保存 */
+img,
+svg,
+canvas {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* 洒金层叠顺序与渲染稳定 */
+.sanctuary-bow-glints {
+  z-index: 3;
+}
+
+.sanctuary-bow-fleck {
+  will-change: opacity, transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+/* 金片提亮：保证在明亮背景与 screen 混合下依然看得见 */
+.sanctuary-bow-fleck::before {
+  background: linear-gradient(132deg, #fffdf0 8%, #ffd98a 48%, #dfa964 92%);
+  filter: brightness(1.16) saturate(1.1);
+}
+
+/* 洒金兜底动画：老内核不支持 Web Animations 时也能出金 */
+@keyframes sanctuaryFleckFallback {
+  0%   { opacity: 0; transform: translateY(-4px) scale(.85) rotate(0deg); }
+  18%  { opacity: .94; }
+  70%  { opacity: .72; }
+  100% { opacity: 0; transform: translateY(9px) scale(1.06) rotate(14deg); }
+}
+
+.sanctuary-bow-fleck.is-fallback {
+  animation: sanctuaryFleckFallback 2.6s ease-in-out forwards;
+}
