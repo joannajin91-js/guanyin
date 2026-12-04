@@ -3,6 +3,13 @@
   container-name: viewport;
   container-type: inline-size;
 }
+
+.world-viewport :is(button, [role="button"], [role="tab"], a[href], summary, .choice-card, .niche-cell),
+.world-viewport :is(button, [role="button"], [role="tab"], a[href], summary, .choice-card, .niche-cell) * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 .bg-panorama { --realm-artwork: url("../assets/home-hero-guanyin.jpg?v=20"); }
 .bg-gate { --realm-artwork: url("../assets/layer2-gate-wide.jpg?v=25"); }
 .bg-lotus-pool { --realm-artwork: url("../assets/layer3-lotus-pool.jpg"); }
@@ -963,7 +970,7 @@
   left: var(--light-x);
   width: calc(var(--light-width) * 2);
   height: var(--light-height);
-  translate: -50% -44%;
+  transform: translate(-50%, -44%);
 }
 
 .sanctuary-bow-afterglow {
@@ -972,7 +979,7 @@
   left: var(--light-x);
   width: calc(var(--light-width) * 2.8);
   height: calc(var(--light-height) * 1.6);
-  translate: -50% -42%;
+  transform: translate(-50%, -42%);
   opacity: 0;
   background:
     radial-gradient(ellipse 14% 23% at 28% 51%, rgba(255, 217, 128, .58), rgba(245, 174, 71, .24) 38%, transparent),
@@ -987,7 +994,6 @@
   position: absolute;
   width: var(--fleck-size);
   height: calc(var(--fleck-size) * .68);
-  rotate: var(--fleck-angle);
   opacity: 0;
   filter: drop-shadow(0 0 2px rgba(255, 187, 76, .84));
 }
@@ -996,8 +1002,13 @@
   content: "";
   position: absolute;
   inset: 0;
+  transform: rotate(var(--fleck-angle));
   background: linear-gradient(132deg, #fff4cd 14%, #f1c375 58%, #bf8745 94%);
   clip-path: polygon(6% 32%, 42% 5%, 92% 24%, 77% 74%, 43% 100%, 13% 70%);
+}
+
+#bowBtn {
+  touch-action: none;
 }
 
 @container viewport (max-width: 640px) {
