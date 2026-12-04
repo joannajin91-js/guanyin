@@ -9,11 +9,11 @@ body *:not(input):not(textarea):not(select):not([contenteditable="true"]):not([c
 }
 
 /* 输入类控件保留正常输入与编辑 */
-input,
-textarea,
-select,
-[contenteditable="true"],
-[contenteditable=""] {
+body input,
+body textarea,
+body select,
+body [contenteditable="true"],
+body [contenteditable=""] {
   -webkit-touch-callout: default;
   -webkit-user-select: text;
   -moz-user-select: text;
