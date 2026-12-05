@@ -919,12 +919,24 @@
   white-space: nowrap;
 }
 
-/* 暖光沿圣像与原画的侧光散开，供案和文字位于光层上方。 */
+/* 暖光沿圣像与原画的侧光自然散开，四尊造像各自匹配色温、羽化半径与头光位置。 */
 .sanctuary-bow-effects {
+  /* 默认：金殿宝相（cam=0 · 宽屏） */
   --light-x: 50%;
-  --light-y: 34%;
-  --light-width: clamp(105px, 17%, 315px);
-  --light-height: 34%;
+  --light-y: 28%;
+  --light-width: clamp(135px, 21%, 360px);
+  --light-height: 40%;
+  --halo-x: 50%;
+  --halo-y: 24%;
+  --halo-w: clamp(220px, 31%, 520px);
+  --halo-h: 46%;
+  --halo-core: rgba(255, 232, 178, 0.34);
+  --halo-mid: rgba(246, 196, 114, 0.20);
+  --halo-outer: rgba(232, 168, 76, 0.08);
+  --ring-glow: rgba(255, 228, 162, 0.24);
+  --halo-blur: 22px;
+  --ring-blur: 14px;
+  --halo-peak: 0.92;
   position: absolute;
   inset: 0;
   isolation: isolate;
@@ -936,32 +948,73 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  transform: scale(0.75);
+  transform: scale(0.84);
   transform-origin: var(--light-x) var(--light-y);
+  filter: blur(18px);
   background:
     radial-gradient(ellipse var(--light-width) var(--light-height) at var(--light-x) var(--light-y),
-      rgba(255, 222, 165, .28), rgba(245, 190, 118, .16) 40%, transparent 100%),
-    radial-gradient(ellipse calc(var(--light-width) * 1.48) calc(var(--light-height) * 0.66)
-      at calc(var(--light-x) - var(--light-width) * 0.47) calc(var(--light-y) - 3%),
-      rgba(255, 225, 175, .24), rgba(240, 185, 122, .11) 52%, transparent 100%),
-    radial-gradient(ellipse calc(var(--light-width) * 1.06) var(--light-height)
-      at calc(var(--light-x) + var(--light-width) * 0.58) calc(var(--light-y) + 6%),
-      rgba(251, 209, 144, .17), rgba(235, 175, 100, .055) 52%, transparent 100%);
+      var(--halo-core), var(--halo-mid) 44%, transparent 100%),
+    radial-gradient(ellipse calc(var(--light-width) * 1.45) calc(var(--light-height) * 0.72)
+      at calc(var(--light-x) - var(--light-width) * 0.38) calc(var(--light-y) - 2%),
+      var(--halo-mid), var(--halo-outer) 56%, transparent 100%),
+    radial-gradient(ellipse calc(var(--light-width) * 1.12) calc(var(--light-height) * 0.95)
+      at calc(var(--light-x) + var(--light-width) * 0.42) calc(var(--light-y) + 5%),
+      var(--halo-outer), transparent 72%);
 }
 
+/* 视角 1：石窟圣像（砂岩浮雕背光 · 温润晨雾象牙金，柔和融入山洞天光） */
 .hall-alt .sanctuary-bow-effects {
-  --light-y: 30%;
+  --light-x: 50%;
+  --light-y: 25%;
+  --halo-x: 50%;
+  --halo-y: 22%;
+  --halo-w: clamp(210px, 30%, 500px);
+  --halo-h: 44%;
+  --halo-core: rgba(255, 240, 208, 0.28);
+  --halo-mid: rgba(242, 206, 148, 0.16);
+  --halo-outer: rgba(226, 182, 118, 0.06);
+  --ring-glow: rgba(255, 238, 198, 0.20);
+  --halo-blur: 24px;
+  --ring-blur: 16px;
+  --halo-peak: 0.86;
 }
 
+/* 视角 3：金身近瞻（右中鎏金造像 · 贴合圆雕背光与宝冠，暖琥珀金韵） */
 .hall-gold-closeup .sanctuary-bow-effects {
-  --light-x: calc(50% + max(15%, 26.7vh));
-  --light-y: 42%;
-  --light-width: clamp(120px, 20%, 350px);
+  --light-x: 64.5%;
+  --light-y: 30%;
+  --light-width: clamp(160px, 24%, 420px);
+  --light-height: 44%;
+  --halo-x: 64.5%;
+  --halo-y: 25%;
+  --halo-w: clamp(260px, 36%, 600px);
+  --halo-h: 52%;
+  --halo-core: rgba(255, 234, 178, 0.34);
+  --halo-mid: rgba(245, 192, 108, 0.20);
+  --halo-outer: rgba(226, 164, 74, 0.075);
+  --ring-glow: rgba(255, 226, 154, 0.22);
+  --halo-blur: 26px;
+  --ring-blur: 16px;
+  --halo-peak: 0.90;
 }
 
+/* 视角 2：慈颜近瞻（玄黛石雕侧面近景 · 极柔暗金微雾，与面颊流金侧光浑然一体） */
 .hall-closeup .sanctuary-bow-effects {
-  --light-x: 68%;
-  --light-y: 36%;
+  --light-x: 64%;
+  --light-y: 34%;
+  --light-width: clamp(150px, 22%, 380px);
+  --light-height: 42%;
+  --halo-x: 64%;
+  --halo-y: 32%;
+  --halo-w: clamp(240px, 34%, 560px);
+  --halo-h: 50%;
+  --halo-core: rgba(255, 222, 156, 0.24);
+  --halo-mid: rgba(230, 172, 86, 0.14);
+  --halo-outer: rgba(196, 138, 62, 0.055);
+  --ring-glow: rgba(255, 214, 134, 0.16);
+  --halo-blur: 30px;
+  --ring-blur: 20px;
+  --halo-peak: 0.82;
 }
 
 .sanctuary-bow-glints {
@@ -973,21 +1026,73 @@
   transform: translate(-50%, -44%);
 }
 
+/* 第三拜圆满圣光：三层大半径羽化光晕（背光柔晕 + 极淡头光 + 环境流岚），无任何生硬圆环边缘 */
 .sanctuary-bow-afterglow {
   position: absolute;
-  top: var(--light-y);
-  left: var(--light-x);
-  width: calc(var(--light-width) * 2.8);
-  height: calc(var(--light-height) * 1.6);
-  transform: translate(-50%, -42%);
+  z-index: 1;
+  top: var(--halo-y);
+  left: var(--halo-x);
+  width: var(--halo-w);
+  height: var(--halo-h);
+  transform: translate(-50%, -50%) scale(0.92);
   opacity: 0;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.sanctuary-bow-afterglow::before,
+.sanctuary-bow-afterglow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* 内层：贴合造像宝冠与背光的柔和头光（羽化过渡，绝不出现生硬边线） */
+.sanctuary-bow-afterglow::before {
+  inset: 8%;
+  filter: blur(var(--ring-blur));
   background:
-    radial-gradient(ellipse 14% 23% at 28% 51%, rgba(255, 217, 128, .58), rgba(245, 174, 71, .24) 38%, transparent),
-    radial-gradient(ellipse 15% 22% at 73% 44%, rgba(255, 223, 141, .54), rgba(244, 174, 77, .22) 40%, transparent),
-    radial-gradient(ellipse 10% 14% at 37% 74%, rgba(255, 224, 151, .51), rgba(235, 163, 74, .18) 45%, transparent),
-    radial-gradient(ellipse 9% 16% at 65% 66%, rgba(255, 217, 128, .39), rgba(244, 177, 80, .16) 42%, transparent),
-    radial-gradient(ellipse 12% 16% at 21% 35%, rgba(255, 229, 164, .33), transparent),
-    radial-gradient(ellipse 29% 33% at 48% 60%, rgba(250, 186, 89, .19), transparent);
+    radial-gradient(ellipse closest-side at 50% 48%,
+      var(--halo-core) 0%,
+      var(--ring-glow) 38%,
+      var(--halo-mid) 62%,
+      transparent 100%);
+}
+
+/* 外层：大范围流金空气光晕，使圣光自然漫散进殿堂/石窟环境光中 */
+.sanctuary-bow-afterglow::after {
+  inset: -26%;
+  filter: blur(var(--halo-blur));
+  background:
+    radial-gradient(ellipse closest-side at 50% 50%,
+      var(--halo-mid) 0%,
+      var(--halo-outer) 48%,
+      transparent 86%);
+}
+
+.sanctuary-bow-afterglow.is-visible {
+  animation: sanctuaryThirdBowHalo 6.4s cubic-bezier(0.28, 0.08, 0.24, 1) both;
+}
+
+@keyframes sanctuaryThirdBowHalo {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.90);
+  }
+  24% {
+    opacity: var(--halo-peak);
+    transform: translate(-50%, -50%) scale(1.0);
+  }
+  58% {
+    opacity: calc(var(--halo-peak) * 0.88);
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
 }
 
 .sanctuary-bow-fleck {
@@ -1012,25 +1117,57 @@
 }
 
 @container viewport (max-width: 640px) {
+  /* 竖屏 · 金殿宝相 */
   .sanctuary-bow-effects {
-    --light-y: 36%;
-    --light-width: 33%;
-    --light-height: 30%;
+    --light-x: 50%;
+    --light-y: 31%;
+    --light-width: 44%;
+    --light-height: 32%;
+    --halo-x: 50%;
+    --halo-y: 28%;
+    --halo-w: 62%;
+    --halo-h: 36%;
+    --halo-blur: 20px;
+    --ring-blur: 13px;
   }
-  .hall-alt .sanctuary-bow-effects { --light-y: 35%; }
+  /* 竖屏 · 石窟圣像 */
+  .hall-alt .sanctuary-bow-effects {
+    --light-x: 50%;
+    --light-y: 31%;
+    --halo-x: 50%;
+    --halo-y: 29%;
+    --halo-w: 58%;
+    --halo-h: 34%;
+  }
+  /* 竖屏 · 金身近瞻（居中大图） */
   .hall-gold-closeup .sanctuary-bow-effects {
     --light-x: 50%;
-    --light-y: 33%;
-    --light-width: 39%;
+    --light-y: 29%;
+    --light-width: 56%;
+    --light-height: 36%;
+    --halo-x: 50%;
+    --halo-y: 27%;
+    --halo-w: 80%;
+    --halo-h: 44%;
   }
+  /* 竖屏 · 慈颜近瞻 */
   .hall-closeup .sanctuary-bow-effects {
-    --light-x: 67%;
-    --light-y: 35%;
+    --light-x: 64%;
+    --light-y: 33%;
+    --halo-x: 64%;
+    --halo-y: 31%;
+    --halo-w: 64%;
+    --halo-h: 40%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sanctuary-bow-light { transform: none; }
+  .sanctuary-bow-afterglow.is-visible {
+    animation: none;
+    opacity: calc(var(--halo-peak) * 0.72);
+    transform: translate(-50%, -50%);
+  }
 }
 
 /* 第四重观音大殿内：参拜提示文字落于屏幕左侧边竖排，绝不遮挡菩萨圣容与头顶 */
@@ -2512,4 +2649,74 @@ html, body {
   width: min(16rem, 100%);
   padding: 5px 8px;
   font-size: inherit;
+}
+
+/* 诵经转场与抄经收尾各自独立于内容滚动区。 */
+.world-viewport:has(#realm-chant.active, #realm-copy.active) .hero-actions-panel {
+  display: none;
+}
+
+.chant-next-room {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding: 5px 12px;
+  background: #292118;
+  border-top: 1px solid var(--gold-line);
+}
+
+.chant-next-room .gold-btn {
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+.world-viewport #realm-copy .copy-desk-panel {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.copy-desk-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding-right: 2px;
+}
+
+.copy-desk-scroll > * {
+  flex: 0 0 auto;
+}
+
+.copy-finish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 7px;
+  padding-top: 9px;
+  border-top: 1px solid var(--gold-line);
+}
+
+.copy-finish-actions .gold-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.copy-finish-actions .copy-next-room {
+  margin-inline-start: auto;
+  border-color: transparent;
+}
+
+@container viewport (max-width: 640px) {
+  .chant-next-room .gold-btn {
+    width: 100%;
+  }
+
+  .world-viewport #realm-copy .copy-room-stage {
+    bottom: calc(max(7px, env(safe-area-inset-bottom)) + 48px) !important;
+  }
 }
