@@ -12,10 +12,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="观自在境" />
   <link rel="preload" as="image" href="./assets/home-hero-guanyin.jpg?v=20" fetchpriority="high" />
-  <link rel="stylesheet" href="./css/style.css?v=48" />
-  <link rel="stylesheet" href="./css/scene-art.css?v=66" />
-  <link rel="stylesheet" href="./css/cn-fonts.css?v=1" />
-  <link rel="stylesheet" href="./css/mobile-fix.css?v=4" />
+  <link rel="stylesheet" href="./css/style.css?v=53" />
+  <link rel="stylesheet" href="./css/scene-art.css?v=68" />
+  <link rel="stylesheet" href="./css/cn-fonts.css?v=2" />
+  <link rel="stylesheet" href="./css/mobile-fix.css?v=5" />
 </head>
 <body>
   <div class="stage-wrapper">
@@ -140,6 +140,18 @@
                 <span>第三人称入境</span>
                 <strong>前往 →</strong>
               </a>
+              <button class="nav-drawer-action-btn" id="drawerDailyBtn" type="button">
+                <span>每日早晚定课</span>
+                <strong id="drawerDailyState">莲花日历</strong>
+              </button>
+              <button class="nav-drawer-action-btn" id="drawerMalaBtn" type="button">
+                <span>108颗电子佛珠</span>
+                <strong id="drawerMalaState">拨珠静心</strong>
+              </button>
+              <button class="nav-drawer-action-btn" id="drawerDedicationBtn" type="button">
+                <span>功德回向仪式</span>
+                <strong>合十回向</strong>
+              </button>
             </div>
           </div>
         </div>
@@ -337,9 +349,9 @@
               <button class="gold-btn ghost catalog-return-btn" id="closeSutraCatalogBtn" type="button">返回经文</button>
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
                 <div>
-                  <strong style="font-size: 14px; color: var(--gold-bright); letter-spacing: 2px;">《妙法蓮華經》全典</strong>
+                  <strong style="font-size: 14px; color: var(--gold-bright); letter-spacing: 2px;">经藏全典</strong>
                   <small style="display: block; font-size: 10px; color: var(--text-mist);" id="sutraStatsBadge">
-                    七卷二十八品 · 八万四千字
+                    《法华经》二十八品 · 附《心经》
                   </small>
                 </div>
                 <button class="gold-btn ghost" id="openSutraEncyclopediaBtn" type="button" style="padding: 5px 10px; font-size: 11px;">
@@ -380,6 +392,8 @@
                     目录
                   </button>
                   <button class="gold-btn chant-mobile-toggle" id="toggleChantIntroBtn" type="button" aria-controls="lecternPinSummary" aria-expanded="false">导读</button>
+                  <button class="hud-pill" id="toggleSutraPinyinBtn" type="button" aria-pressed="false" title="为生僻字与佛经多音字标注拼音">注音</button>
+                  <button class="hud-pill" id="toggleSutraVernacularBtn" type="button" aria-pressed="false" title="展开当前经文白话译文与修心义解">白话</button>
                   <button
                     class="gold-btn primary"
                     id="toggleMeditateModeBtn"
@@ -417,6 +431,7 @@
               </div>
 
               <div class="lectern-pin-summary" id="lecternPinSummary"></div>
+              <div class="sutra-vernacular-panel" id="sutraVernacularPanel" hidden></div>
 
               <!-- 手写体全品经文区（逐句逐字实时高亮跟随，点击任意句即可跳读对齐！） -->
               <article class="chant-sutra-scroll" id="chantSutraScroll" aria-labelledby="lecternPinTitle" tabindex="0"></article>
@@ -501,6 +516,7 @@
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                   <span style="font-size: 13px; color: var(--gold-bright); letter-spacing: 2px;">写经选品：</span>
                   <select class="zen-select" id="copyChapterSelect"></select>
+                  <button class="hud-pill" id="quickCopyHeartSutraBtn" type="button" title="一键切换至《般若波罗蜜多心经》260字全本">抄《心经》</button>
                   <button class="hud-pill" id="prevCopyVerseBtn" type="button">上一节经文</button>
                   <button class="hud-pill" id="nextCopyVerseBtn" type="button">下一节经文</button>
                 </div>
@@ -530,9 +546,12 @@
                 <span style="font-size: 11.5px; color: var(--text-mist);" id="copyBrushHint">
                   跟着金点运笔，抬手收锋。每笔同步落墨，写完自动换字。
                 </span>
-                <div style="display: flex; gap: 8px;">
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                   <button class="gold-btn ghost" id="clearCopyScrollBtn" type="button" style="padding: 8px 14px; font-size: 12px;">
                     展新纸重写
+                  </button>
+                  <button class="gold-btn ghost" id="exportCopyPosterBtn" type="button" style="padding: 8px 14px; font-size: 12px;">
+                    导出墨宝长图
                   </button>
                   <button class="gold-btn primary" id="saveCopyScrollBtn" type="button" style="padding: 8px 18px; font-size: 12px;">
                     钤朱砂印 · 收入藏经匣
@@ -553,7 +572,14 @@
           <div class="hut-layout-grid">
             <div class="guqin-board">
               <div class="guqin-head">
-                <span>松轩七弦古琴 · 轻拨或滑过琴弦听云海松风</span>
+                <div class="guqin-head-top">
+                  <span>松轩七弦古琴</span>
+                  <div class="guqin-score-controls">
+                    <select class="zen-select guqin-score-select" id="guqinScoreSelect" aria-label="选择古琴琴谱"></select>
+                    <button class="hud-pill" id="guqinAutoPlayBtn" type="button" aria-pressed="false">自动抚琴</button>
+                  </div>
+                </div>
+                <small class="guqin-guide-hint" id="guqinGuideHint">轻拨或滑过琴弦听云海松风 · 选择琴谱可亮弦跟弹</small>
               </div>
               <div class="guqin-strings" id="guqinStrings"></div>
             </div>
@@ -578,6 +604,9 @@
               <div class="hut-actions">
                 <button class="gold-btn primary" id="hutGoChantBtn" type="button">前往诵经堂</button>
                 <button class="gold-btn primary" id="hutGoCopyBtn" type="button">前往抄经室</button>
+                <button class="gold-btn ghost" id="hutDailyBtn" type="button">每日定课</button>
+                <button class="gold-btn ghost" id="hutMalaBtn" type="button">108颗佛珠</button>
+                <button class="gold-btn ghost" id="hutDedicationBtn" type="button">功德回向</button>
                 <button class="gold-btn ghost" id="openCollectionBtn" type="button">检阅藏经匣</button>
               </div>
             </div>
@@ -649,23 +678,51 @@
         </div>
       </div>
 
-      <!-- 弹窗 3：宋韵白描观音灵签 -->
+      <!-- 弹窗 3：宋韵白描观音灵签（第一幕：诚心摇签筒 → 第二幕：三十二签白描签纸与四维解签） -->
       <div class="modal-backdrop" id="oracleModal">
         <div class="oracle-scroll">
-          <div class="oracle-baimiao-header"></div>
-          <p class="oracle-kicker" id="oracleNo">观音灵签 · 第一签</p>
-          <h3 class="oracle-title" id="oracleTitle">上上 · 自在莲华</h3>
-          <p class="oracle-verse" id="oracleVerse"></p>
-          <p class="oracle-source" id="oracleSource"></p>
-          <p class="oracle-note" id="oracleNote"></p>
-          <div class="oracle-footer">
-            <div class="oracle-meta">
-              <div class="cinnabar-seal" id="oracleSeal">听松</div>
-              <span class="oracle-date" id="oracleDateText"></span>
+          <!-- 第一幕：古木竹签筒摇签仪式 -->
+          <div class="oracle-shake-step" id="oracleShakeStep">
+            <div class="oracle-shake-head">
+              <div>
+                <p class="oracle-kicker" style="text-align: left; margin: 0;">观音三十二灵签 · 诚心祈问</p>
+                <h3 class="oracle-shake-title">静心合十 · 摇筒求签</h3>
+              </div>
+              <button class="close-btn oracle-xuan-close" data-close="oracleModal" type="button" aria-label="关闭窗口">×</button>
             </div>
-            <button class="gold-btn primary" data-close="oracleModal" type="button">
-              谨受法语
+            <p class="oracle-shake-desc" id="oracleShakeStatus">默念心中所问之事，按住下方按钮或轻摇手机，静候灵签跃出。</p>
+            <div class="oracle-cylinder-stage" id="oracleCylinderStage">
+              <div class="oracle-cylinder-aura" aria-hidden="true"></div>
+              <div class="oracle-cylinder-wrap" id="oracleCylinderWrap">
+                <div class="oracle-flying-slip" id="oracleFlyingSlip" aria-hidden="true"><span>灵签</span></div>
+              </div>
+            </div>
+            <div class="tension-track oracle-tension-track"><div class="tension-fill" id="oracleShakeFill"></div></div>
+            <button class="gold-btn primary" id="shakeOracleBtn" type="button" style="width: 100%;">
+              按住摇动签筒 · 诚心出签
             </button>
+          </div>
+
+          <!-- 第二幕：宋韵白描签纸展卷 -->
+          <div class="oracle-result-step" id="oracleResultStep" style="display: none;">
+            <div class="oracle-baimiao-header"></div>
+            <p class="oracle-kicker" id="oracleNo">观音灵签 · 第一签</p>
+            <h3 class="oracle-title" id="oracleTitle">上上 · 自在莲华</h3>
+            <p class="oracle-verse" id="oracleVerse"></p>
+            <p class="oracle-source" id="oracleSource"></p>
+            <p class="oracle-note" id="oracleNote"></p>
+            <div class="oracle-aspects-grid" id="oracleAspectsGrid"></div>
+            <div class="oracle-footer">
+              <div class="oracle-meta">
+                <div class="cinnabar-seal" id="oracleSeal">听松</div>
+                <span class="oracle-date" id="oracleDateText"></span>
+              </div>
+              <div class="oracle-footer-actions">
+                <button class="gold-btn ghost oracle-xuan-btn" id="redrawOracleBtn" type="button">再摇一签</button>
+                <button class="gold-btn ghost oracle-xuan-btn" id="exportOraclePosterBtn" type="button">保存长图</button>
+                <button class="gold-btn primary" data-close="oracleModal" type="button">谨受法语</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -903,9 +960,126 @@
           </div>
         </div>
       </div>
+
+      <!-- 弹窗 12：高清禅意海报预览与保存（抄经墨宝 / 观音灵签） -->
+      <div class="modal-backdrop" id="posterPreviewModal">
+        <div class="dialog-card poster-preview-card">
+          <div class="dialog-head">
+            <h3 id="posterPreviewTitle">高清长图预览</h3>
+            <button class="close-btn" data-close="posterPreviewModal" type="button">×</button>
+          </div>
+          <div class="poster-img-frame">
+            <img id="posterPreviewImg" alt="高清海报预览" />
+          </div>
+          <p class="poster-preview-tip">手机端可点击下方按钮选择「存储图像」，或直接长按上方图片存入相册；电脑端直接下载 PNG 原图。</p>
+          <div class="poster-preview-actions">
+            <button class="gold-btn ghost" data-close="posterPreviewModal" type="button">返回</button>
+            <button class="gold-btn primary" id="downloadPosterBtn" type="button">下载高清原图 (PNG)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗 13：每日早晚定课与莲花日历 -->
+      <div class="modal-backdrop" id="dailyPracticeModal">
+        <div class="dialog-card daily-practice-card">
+          <div class="dialog-head">
+            <h3>每日早晚定课 · 莲花日历</h3>
+            <button class="close-btn" data-close="dailyPracticeModal" type="button">×</button>
+          </div>
+          <div class="daily-summary-banner">
+            <div>
+              <strong id="dailyStreakCount">0 天</strong>
+              <span>连续静修</span>
+            </div>
+            <div>
+              <strong id="dailyMonthCount">0 天</strong>
+              <span>本月莲开</span>
+            </div>
+            <div>
+              <strong id="dailyTodayProgress">0 / 2</strong>
+              <span>今日定课</span>
+            </div>
+          </div>
+          <div class="daily-session-tabs" role="tablist" aria-label="早晚定课切换">
+            <button class="cam-btn active" id="dailyTabMorning" data-daily-tab="morning" type="button" role="tab" aria-selected="true">晨钟早课</button>
+            <button class="cam-btn" id="dailyTabEvening" data-daily-tab="evening" type="button" role="tab" aria-selected="false">暮鼓晚课</button>
+          </div>
+          <p class="daily-session-sub" id="dailySessionSub"></p>
+          <div class="daily-task-list" id="dailyTaskList"></div>
+          <div class="daily-calendar-block">
+            <div class="daily-calendar-head">
+              <strong id="dailyCalendarMonth">本月莲花修行历</strong>
+              <span>完成任意 2 项即绽放金莲</span>
+            </div>
+            <div class="daily-calendar-grid" id="dailyCalendarGrid"></div>
+          </div>
+          <button class="gold-btn primary" id="dailyToDedicationBtn" type="button" style="width: 100%;">
+            今日静修圆满 · 合十功德回向
+          </button>
+        </div>
+      </div>
+
+      <!-- 弹窗 14：108颗电子佛珠拨珠计数 -->
+      <div class="modal-backdrop" id="malaModal">
+        <div class="dialog-card mala-card">
+          <div class="dialog-head">
+            <h3>108颗电子佛珠 · 拨珠摄心</h3>
+            <button class="close-btn" data-close="malaModal" type="button">×</button>
+          </div>
+          <div class="mala-mantra-bar" id="malaMantraBar"></div>
+          <div class="mala-stage" id="malaStage" role="button" tabindex="0" aria-label="轻点或向上滑动拨动佛珠">
+            <div class="mala-mantra-display" id="malaMantraText">南无观世音菩萨</div>
+            <div class="mala-mantra-hint" id="malaMantraHint">闻声救苦 · 慈悲护念</div>
+            <div class="mala-string-track" id="malaStringTrack">
+              <div class="mala-cord" aria-hidden="true"></div>
+              <div class="mala-beads-viewport" id="malaBeadsViewport"></div>
+            </div>
+            <div class="mala-counter-readout">
+              <strong id="malaRoundCount">0</strong>
+              <span>/ 108 颗</span>
+            </div>
+            <p class="mala-touch-hint">轻点、上滑或按空格键拨动一珠</p>
+          </div>
+          <div class="mala-stats-row">
+            <span>圆满圈数：<strong id="malaTotalRounds">0</strong> 圈</span>
+            <span>累计拨珠：<strong id="malaTotalBeads">0</strong> 颗</span>
+          </div>
+          <div class="mala-material-row" id="malaMaterialRow"></div>
+          <div class="mala-footer-actions">
+            <button class="gold-btn ghost" id="malaResetRoundBtn" type="button">重置本圈</button>
+            <button class="gold-btn primary" id="malaDedicateBtn" type="button">合十功德回向</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗 15：至诚功德回向仪式 -->
+      <div class="modal-backdrop" id="dedicationModal">
+        <div class="dialog-card dedication-card">
+          <div class="dialog-head">
+            <h3>至诚合十 · 功德回向</h3>
+            <button class="close-btn" data-close="dedicationModal" type="button">×</button>
+          </div>
+          <div class="dedication-xuan-paper">
+            <p class="dedication-verse-text" id="dedicationVerseText"></p>
+            <p class="dedication-preview-line" id="dedicationPreviewLine">谨以此静修功德，回向予：父母康宁</p>
+          </div>
+          <p class="dedication-label">选择回向对象（可多选）：</p>
+          <div class="tag-row" id="dedicationTargetTags"></div>
+          <input
+            type="text"
+            class="zen-input"
+            id="dedicationNoteInput"
+            maxlength="60"
+            placeholder="可附一句回向心愿（选填，如：愿家人岁岁平安）"
+          />
+          <button class="gold-btn primary" id="confirmDedicationBtn" type="button" style="width: 100%;">
+            合十回向 · 钤印归档
+          </button>
+        </div>
+      </div>
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=81"></script>
+  <script type="module" src="./js/app.js?v=85"></script>
 </body>
 </html>
