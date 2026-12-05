@@ -40,13 +40,13 @@ class ZenAudioEngine {
       this.ambienceEnabled = true;
     }
     this.ambienceStarted = false;
-    this._ambienceBuffers = new Map();
-    this._ambiencePreloadStarted = false;
     this._bellDuckTimer = null;
     this._bellDucking = false;
     this.currentRealmId = 'panorama';
     this._bgSuspended = false;
     this._fallbackPool = new Map();
+    this._ambienceBuffers = new Map();
+    this._ambiencePreloadStarted = false;
 
     // 多轨环境音总线（全部接入 Web Audio GainNode，确保 iOS/Android 手机音量淡入淡出与开关 100% 生效）
     this.birdsTrack = null;
@@ -218,8 +218,8 @@ class ZenAudioEngine {
         })
         .then((buf) => ctx.decodeAudioData(buf))
         .then((decoded) => {
-          this._ambienceBuffers.set(url, decoded);
           const src = ctx.createBufferSource();
+          this._ambienceBuffers.set(url, decoded);
           src.buffer = decoded;
           src.loop = true;
           src.connect(gainNode);
@@ -1136,6 +1136,82 @@ class ZenAudioEngine {
     gain.connect(this.effectsBus);
     osc.start(now);
     osc.stop(now + 0.1);
+  }
+
+  /** 竹签筒摇动碰撞声（多段短促木竹清响） */
+  playBambooShake(intensity = 1.0) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const clicks = 3 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < clicks; i++) {
+      const t = now + i * (0.042 + Math.random() * 0.025);
+      const baseFreq = 680 + Math.random() * 520;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(baseFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.62, t + 0.036);
+      filter.type = 'bandpass';
+      filter.frequency.value = 1150 + Math.random() * 600;
+      filter.Q.value = 2.6;
+      const amp = (0.055 + Math.random() * 0.035) * Math.min(1.25, Math.max(0.5, intensity));
+      gain.gain.setValueAtTime(0.0005, t);
+      gain.gain.linearRampToValueAtTime(amp, t + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.045);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.effectsBus);
+      osc.start(t);
+      osc.stop(t + 0.05);
+    }
+  }
+
+  /** 灵签跃出落地清脆竹音 */
+  playSlipDrop() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [0, 0.085].forEach((offset, idx) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(idx === 0 ? 960 : 1240, t);
+      osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 480 : 620, t + 0.065);
+      gain.gain.setValueAtTime(idx === 0 ? 0.14 : 0.075, t);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.075);
+      osc.connect(gain);
+      gain.connect(this.effectsBus);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    });
+  }
+
+  /** 佛珠拨动温润木质轻响（母珠圆满时略沉稳） */
+  playBeadClick(isGuru = false) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    const base = isGuru ? 420 : (540 + Math.random() * 70);
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.45, now + 0.032);
+    filter.type = 'bandpass';
+    filter.frequency.value = isGuru ? 760 : 1080;
+    filter.Q.value = 3.2;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(isGuru ? 0.16 : 0.095, now + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.042);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.effectsBus);
+    osc.start(now);
+    osc.stop(now + 0.048);
   }
 }
 
