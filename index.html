@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="观自在境" />
   <link rel="preload" as="image" href="./assets/home-hero-guanyin.jpg?v=20" fetchpriority="high" />
-  <link rel="stylesheet" href="./css/style.css?v=53" />
+  <link rel="stylesheet" href="./css/style.css?v=57" />
   <link rel="stylesheet" href="./css/scene-art.css?v=68" />
   <link rel="stylesheet" href="./css/cn-fonts.css?v=2" />
   <link rel="stylesheet" href="./css/mobile-fix.css?v=5" />
@@ -1031,8 +1031,7 @@
             <div class="mala-mantra-display" id="malaMantraText">南无观世音菩萨</div>
             <div class="mala-mantra-hint" id="malaMantraHint">闻声救苦 · 慈悲护念</div>
             <div class="mala-string-track" id="malaStringTrack">
-              <div class="mala-cord" aria-hidden="true"></div>
-              <div class="mala-beads-viewport" id="malaBeadsViewport"></div>
+              <canvas class="mala-string-canvas" id="malaStringCanvas" aria-hidden="true"></canvas>
             </div>
             <div class="mala-counter-readout">
               <strong id="malaRoundCount">0</strong>
@@ -1080,6 +1079,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=85"></script>
+  <script type="module" src="./js/app.js?v=96"></script>
 </body>
 </html>
