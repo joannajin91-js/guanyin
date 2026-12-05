@@ -175,14 +175,21 @@ export async function renderOraclePoster({ slip, userName, sealText, sealHollow 
   ctx.stroke();
 
   // 签号与签题
+  const slipNoLabel = typeof slip.no === 'number' ? `第${slip.no}签` : String(slip.no || '');
+  const slipTitleLabel = slip.grade && !String(slip.title || '').includes('·')
+    ? `${slip.grade} · ${slip.title}`
+    : (slip.title || '');
+  const slipVerseText = Array.isArray(slip.poem) ? slip.poem.join('\n') : (slip.verse || '');
+  const slipNoteText = slip.meaning || slip.note || '';
+
   ctx.fillStyle = '#6e522e';
   ctx.font = `500 28px ${SERIF_FONT}`;
   ctx.textAlign = 'center';
-  ctx.fillText(`宋韵白描观音灵签 · ${slip.no}`, W / 2, 504);
+  ctx.fillText(`宋韵白描观音灵签 · ${slipNoLabel}`, W / 2, 504);
 
   ctx.fillStyle = '#2c1d10';
   ctx.font = `700 60px ${HANDWRITE_FONT}`;
-  ctx.fillText(slip.title, W / 2, 586);
+  ctx.fillText(slipTitleLabel, W / 2, 586);
 
   // 签诗分割线与正文
   ctx.strokeStyle = 'rgba(120, 88, 46, 0.34)';
@@ -194,29 +201,32 @@ export async function renderOraclePoster({ slip, userName, sealText, sealHollow 
 
   ctx.fillStyle = '#24170c';
   ctx.font = `400 44px ${HANDWRITE_FONT}`;
-  const verseLines = wrapText(ctx, slip.verse, W - 240);
+  const verseLines = wrapText(ctx, slipVerseText, W - 240);
   let y = 708;
   verseLines.forEach((line) => {
     ctx.fillText(line, W / 2, y);
     y += 72;
   });
 
-  ctx.fillStyle = '#6b5030';
-  ctx.font = `400 26px ${SERIF_FONT}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(`—— ${slip.source}`, W - 126, y + 6);
+  if (slip.source) {
+    ctx.fillStyle = '#6b5030';
+    ctx.font = `400 26px ${SERIF_FONT}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`—— ${slip.source}`, W - 126, y + 6);
+    y += 26;
+  }
 
-  const lineAfterVerseY = y + 42;
+  const lineAfterVerseY = y + 26;
   ctx.strokeStyle = 'rgba(120, 88, 46, 0.34)';
   ctx.beginPath();
   ctx.moveTo(116, lineAfterVerseY);
   ctx.lineTo(W - 116, lineAfterVerseY);
   ctx.stroke();
 
-  // 禅意解签框
+  // 白话解签框
   const noteTop = lineAfterVerseY + 38;
   ctx.font = `400 30px ${SERIF_FONT}`;
-  const noteLines = wrapText(ctx, slip.note, W - 292);
+  const noteLines = wrapText(ctx, slipNoteText, W - 292);
   const noteH = noteLines.length * 52 + 64;
   ctx.fillStyle = 'rgba(120, 88, 46, 0.10)';
   ctx.beginPath();
@@ -229,9 +239,32 @@ export async function renderOraclePoster({ slip, userName, sealText, sealHollow 
     ctx.fillText(line, 146, noteTop + 56 + i * 52);
   });
 
-  // 四维分项简释
+  // 「今日小修行」卡片（新版 50 签）或四维分项简释（旧签兼容）
   let aspectsBottom = noteTop + noteH + 34;
-  if (slip.aspects) {
+  if (slip.practice) {
+    ctx.font = `400 28px ${SERIF_FONT}`;
+    const pLines = wrapText(ctx, slip.practice, W - 292);
+    const pBoxH = pLines.length * 48 + 94;
+    ctx.fillStyle = 'rgba(255, 250, 238, 0.66)';
+    ctx.strokeStyle = 'rgba(138, 92, 42, 0.36)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(110, aspectsBottom, W - 220, pBoxH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#8b3a22';
+    ctx.font = `600 26px ${SERIF_FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('【今日小修行】', 140, aspectsBottom + 48);
+
+    ctx.fillStyle = '#332212';
+    ctx.font = `400 28px ${SERIF_FONT}`;
+    pLines.forEach((line, i) => {
+      ctx.fillText(line, 146, aspectsBottom + 96 + i * 48);
+    });
+    aspectsBottom += pBoxH + 28;
+  } else if (slip.aspects) {
     const items = [
       ['心境', slip.aspects.mind],
       ['事业', slip.aspects.career],
@@ -265,6 +298,12 @@ export async function renderOraclePoster({ slip, userName, sealText, sealHollow 
     aspectsBottom += cardH * 2 + 54;
   }
 
+  // 底部静心免责小字
+  ctx.fillStyle = 'rgba(105, 80, 48, 0.78)';
+  ctx.font = `400 20px ${SERIF_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('灵签仅供静心参考，不作医疗、法律、投资等重大决定的依据。', W / 2, H - 236);
+
   // 底部落款与朱砂印
   const footY = Math.max(aspectsBottom + 24, H - 210);
   drawCinnabarSeal(ctx, 114, footY, 96, sealText, sealHollow);
@@ -293,6 +332,7 @@ export async function renderCopyPoster({
   sourceCanvas,
   chapterTitle,
   verseExcerpt,
+  draftProgress = '',
   userName,
   sealText,
   sealHollow = false,
@@ -382,27 +422,27 @@ export async function renderCopyPoster({
   ctx.fillStyle = '#6f512c';
   ctx.font = `500 24px ${SERIF_FONT}`;
   ctx.textAlign = 'center';
-  ctx.fillText('—— 所抄经文节录 ——', W / 2, noteY);
+  ctx.fillText(draftProgress ? '—— 抄写中 ——' : '—— 所抄经文节录 ——', W / 2, noteY);
 
   ctx.fillStyle = '#2b1c10';
   ctx.font = `400 34px ${HANDWRITE_FONT}`;
-  const excerptLines = wrapText(ctx, verseExcerpt || '', innerW - 140).slice(0, 3);
+  const excerptLines = wrapText(ctx, draftProgress || verseExcerpt || '', innerW - 140).slice(0, 3);
   excerptLines.forEach((line, i) => {
     ctx.fillText(line, W / 2, noteY + 58 + i * 54);
   });
 
   // 底部古锦落款区
   const footY = 1184;
-  drawCinnabarSeal(ctx, 96, footY + 12, 102, sealText, sealHollow);
+  if (sealText) drawCinnabarSeal(ctx, 96, footY + 12, 102, sealText, sealHollow);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#eed7a4';
   ctx.font = `500 32px ${HANDWRITE_FONT}`;
-  ctx.fillText(`${userName || '有缘居士'}  沐手敬书`, 228, footY + 54);
+  ctx.fillText(`${userName || '有缘居士'}  沐手敬书`, sealText ? 228 : 96, footY + 54);
 
   ctx.fillStyle = 'rgba(232, 213, 175, 0.72)';
   ctx.font = `400 24px ${SERIF_FONT}`;
-  ctx.fillText(`${dateText || ''}  ·  钤印存藏`, 228, footY + 98);
+  ctx.fillText(`${dateText || ''}${sealText ? '  ·  钤印存藏' : ''}`, sealText ? 228 : 96, footY + 98);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(232, 213, 175, 0.78)';

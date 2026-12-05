@@ -21,10 +21,19 @@ export function splitSutraParagraph(paragraph) {
   return parts.map((part) => part.trim()).filter(Boolean);
 }
 
+function chineseChapterNumber(number) {
+  const digits = '零一二三四五六七八九';
+  if (number < 10) return `第${digits[number]}品`;
+  const tens = number >= 20 ? '二' : '';
+  const ones = number % 10 ? digits[number % 10] : '';
+  return `第${tens}十${ones}品`;
+}
+
 export function buildSutraIndex(chapters) {
   return chapters.map((chapter) => ({
     chapter,
     title: normalizeSutra(`第${chapter.no}品 ${chapter.title}`),
+    chineseChapter: chapter.no >= 1 && chapter.no <= 28 ? chineseChapterNumber(chapter.no) : '', 
     sentences: chapter.paragraphs.flatMap(splitSutraParagraph).map((text) => ({
       text,
       normalized: normalizeSutra(text),
@@ -35,7 +44,8 @@ export function buildSutraIndex(chapters) {
 export function searchSutra(index, query) {
   const key = normalizeSutra(query);
   if (!key) return index.map(({ chapter }) => ({ chapter }));
-  return index.flatMap(({ chapter, title, sentences }) => {
+  return index.flatMap(({ chapter, title, chineseChapter, sentences }) => {
+    if (key === chineseChapter) return [{ chapter }];
     const sentenceIndex = sentences.findIndex(({ normalized }) => normalized.includes(key));
     if (sentenceIndex >= 0) {
       return [{ chapter, sentenceIndex, text: sentences[sentenceIndex].text }];

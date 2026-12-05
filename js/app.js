@@ -21,7 +21,9 @@ import {
   getCultivationRealm,
 } from './data.js?v=30';
 import { assetUrl } from './config.js?v=1';
-import { renderOraclePoster, renderCopyPoster, savePosterImage } from './poster.js?v=2';
+import { renderOraclePoster, renderCopyPoster, savePosterImage } from './poster.js?v=4';
+import { ORACLE_SLIPS_50, ORACLE_DISCLAIMER } from './claude-content.js?v=1';
+import { initSanctuaryTheaters } from './theaters.js?v=5';
 import {
   DAILY_PRACTICE_SESSIONS,
   MALA_MATERIALS,
@@ -31,9 +33,9 @@ import {
   GUQIN_SCORES,
   annotateSutraPinyin,
   getChapterVernacular,
-} from './phase2-data.js?v=3';
+} from './phase2-data.js?v=5';
 import { buildChantTiming, placeChantAnchor } from './chant-timing.js?v=1';
-import { buildSutraIndex, searchSutra, splitSutraParagraph, sutraSnippet } from './sutra-search.js?v=1';
+import { buildSutraIndex, searchSutra, splitSutraParagraph, sutraSnippet } from './sutra-search.js?v=2';
 import {
   loadState,
   saveState,
@@ -41,14 +43,14 @@ import {
   formatClock,
   getSealText,
   vibrate,
-} from './store.js?v=3';
-import { zenAudio } from './audio.js?v=34';
+} from './store.js?v=4';
+import { zenAudio } from './audio.js?v=35';
 import {
   MistAndBellCanvas,
   ObsidianLotusCanvas,
   StoneRimlightCanvas,
   SutraScrollCopyCanvas,
-} from './world-canvas.js?v=45';
+} from './world-canvas.js?v=47';
 
 const phoneViewport = window.matchMedia('(max-width: 640px)');
 
@@ -118,6 +120,7 @@ class GuanyinWorldApp {
     this.meditateSeconds = 0;
     this.meditateTimer = null;
     this.autoMuyuTimer = null;
+    this.copyAutoMuyuTimer = null;
     this.lampWallPage = 0; // 万佛长明灯墙翻页（每壁24龛，无限扩殿）
     this.bowTimer = null;
     this.currentOracleSlip = null;
@@ -139,18 +142,13 @@ class GuanyinWorldApp {
     this.dedicationContextLabel = '日常静修';
 
     this._initCanvases();
-    // 页面就绪即预解码环境音：消除「点一下才出声，还要等两三秒」的启动延迟
-    if (document.readyState === 'complete') {
-      zenAudio.preloadAmbienceBuffers();
-    } else {
-      window.addEventListener('load', () => zenAudio.preloadAmbienceBuffers(), { once: true });
-    }
     this._initFirstGestureSoundUnlock();
     this._initParallax();
     this._initTopHud();
     this._initRegistryFlow();
     this._initPilgrimageAxis();
     this._initRealmSwipe();
+    const viewportEl = document.getElementById('worldViewport');
     const isSutraCopyZone = (target) =>
       target instanceof Element && Boolean(target.closest('#chantSutraScroll, .sutra-vernacular-panel'));
     const isEditableField = (target) =>
@@ -158,21 +156,26 @@ class GuanyinWorldApp {
     const isSavablePoster = (target) =>
       target instanceof Element && Boolean(target.closest('#posterPreviewImg'));
 
-    // 微信 / 移动端：任意功能键长按都不弹「拷贝 · 翻译 · 分享」系统菜单
-    // 例外：经文朗读区（允许取词）、输入框、海报图（允许保存）
-    const blockSelect = (target) => !isSutraCopyZone(target) && !isEditableField(target);
-    document.addEventListener('selectstart', (event) => {
-      if (blockSelect(event.target)) event.preventDefault();
-    }, { passive: false });
-    document.addEventListener('contextmenu', (event) => {
-      if (blockSelect(event.target) && !isSavablePoster(event.target)) event.preventDefault();
-    }, { passive: false });
-    document.addEventListener('copy', (event) => {
-      if (blockSelect(event.target)) event.preventDefault();
-    }, { passive: false });
-    document.addEventListener('paste', (event) => {
-      if (!isEditableField(event.target)) event.preventDefault();
-    }, { passive: false });
+    viewportEl.addEventListener('selectstart', (event) => {
+      if (!isSutraCopyZone(event.target) && !isEditableField(event.target)) {
+        event.preventDefault();
+      }
+    });
+    viewportEl.addEventListener('contextmenu', (event) => {
+      if (!isSutraCopyZone(event.target) && !isEditableField(event.target) && !isSavablePoster(event.target)) {
+        event.preventDefault();
+      }
+    });
+    viewportEl.addEventListener('copy', (event) => {
+      if (!isSutraCopyZone(event.target) && !isEditableField(event.target)) {
+        event.preventDefault();
+      }
+    });
+    viewportEl.addEventListener('paste', (event) => {
+      if (!isEditableField(event.target)) {
+        event.preventDefault();
+      }
+    });
     this._initPanoramaLayer();
     this._initGateLayer();
     this._initPondLayer();
@@ -218,9 +221,15 @@ class GuanyinWorldApp {
       document.getElementById('sutraScrollCopyCanvas'),
       document.getElementById('copyCharPad'),
       {
-        onCommitChar: () => {
+        onCommitChar: (pageComplete) => {
           zenAudio.playPaperStroke();
           vibrate(8);
+          if (REALMS[this.realmIdx].id !== 'copy' || zenAudio.muted
+            || this.copyAutoMuyuTimer !== null || this.state.copyMuyuEnabled === false) return;
+          const sectionComplete = pageComplete && this._isCopySectionComplete();
+          zenAudio.playWoodenFish(sectionComplete
+            ? { volumeScale: 0.52, pitchScale: 0.85 }
+            : { volumeScale: 0.36 });
         },
         onProgressChange: ({ done, total, index, char, completedStrokes, strokeCount, loading, error }) => {
           const tag = document.getElementById('copyCurrentCharTag');
@@ -294,6 +303,7 @@ class GuanyinWorldApp {
   _initVisibilityLifecycle() {
     const suspend = () => {
       this._pauseChant('已暂停 · 返回后可继续跟诵');
+      this._stopCopyAutoMuyu?.();
       zenAudio.suspendForBackground();
     };
     window.addEventListener('pagehide', suspend);
@@ -331,7 +341,6 @@ class GuanyinWorldApp {
       const drawer = document.getElementById('sanctuaryNavDrawer');
       if (drawer && drawer.classList.contains('open')) {
         document.getElementById('closeNavDrawerBtn').click();
-        document.getElementById('hudMenuBtn').focus();
         return;
       }
       const openModal = document.querySelector('.modal-backdrop.open');
@@ -339,6 +348,8 @@ class GuanyinWorldApp {
         const closeBtn = openModal.querySelector('.close-btn');
         if (closeBtn) {
           closeBtn.click();
+        } else if (openModal.id) {
+          this._closeModal(openModal.id);
         } else {
           openModal.classList.remove('open');
         }
@@ -428,15 +439,23 @@ class GuanyinWorldApp {
       document.querySelector('.third-person-entry').href = thirdPersonUrl;
     };
 
-    const setDrawerOpen = (open) => {
-      if (!drawer) return;
+    let drawerTrigger = null;
+    const setDrawerOpen = (open, trigger = null) => {
+      if (open) drawerTrigger = trigger;
       drawer.classList.toggle('open', open);
       drawer.setAttribute('aria-hidden', String(!open));
       if (menuBtn) menuBtn.setAttribute('aria-expanded', String(open));
       guideBtn.setAttribute('aria-expanded', String(open));
       drawer.inert = !open;
-      if (open) syncDrawerState();
+      if (open) {
+        syncDrawerState();
+        closeDrawerBtn.focus({ preventScroll: true });
+      } else if (drawerTrigger) {
+        drawerTrigger.focus({ preventScroll: true });
+        drawerTrigger = null;
+      }
     };
+    this._setNavDrawerOpen = setDrawerOpen;
 
     if (drawerList) {
       drawerList.innerHTML = '';
@@ -454,11 +473,11 @@ class GuanyinWorldApp {
     }
 
     setDrawerOpen(false);
-    guideBtn.addEventListener('click', () => setDrawerOpen(!drawer.classList.contains('open')));
+    guideBtn.addEventListener('click', () => setDrawerOpen(!drawer.classList.contains('open'), guideBtn));
 
     if (menuBtn && drawer) {
       menuBtn.addEventListener('click', () => {
-        setDrawerOpen(!drawer.classList.contains('open'));
+        setDrawerOpen(!drawer.classList.contains('open'), menuBtn);
       });
     }
     if (closeDrawerBtn) {
@@ -468,6 +487,7 @@ class GuanyinWorldApp {
       drawer.addEventListener('click', (e) => {
         if (e.target === drawer) setDrawerOpen(false);
       });
+      drawer.addEventListener('keydown', (event) => this._trapDialogTab(event, drawer));
     }
 
     const toggleMobileMode = () => {
@@ -485,7 +505,10 @@ class GuanyinWorldApp {
     syncPhoneLayout();
 
     drawerMuteBtn.addEventListener('click', () => {
-      if (!zenAudio.muted) this._pauseChant('全局静音已开启');
+      if (!zenAudio.muted) {
+        this._pauseChant('全局静音已开启');
+        this._stopCopyAutoMuyu?.();
+      }
       const muted = zenAudio.toggleMute();
       if (!muted) {
         zenAudio.startTempleAmbience();
@@ -778,6 +801,13 @@ class GuanyinWorldApp {
     if (prevRealmBtn) prevRealmBtn.addEventListener('click', () => {
       if (this.realmIdx > 0) this.goToRealm(this.realmIdx - 1);
     });
+    document.getElementById('chantToCopyBtn').addEventListener('click', () => {
+      this._rememberReading();
+      this.goToRealm(5, () => document.getElementById('copyChapterSelect').focus({ preventScroll: true }));
+    });
+    document.getElementById('copyToHutBtn').addEventListener('click', () => {
+      this.goToRealm(6, () => document.getElementById('hutGoChantBtn').focus({ preventScroll: true }));
+    });
     document.getElementById('nextRealmBtn').addEventListener('click', () => {
       if (this.realmIdx < REALMS.length - 1) this.goToRealm(this.realmIdx + 1);
     });
@@ -789,7 +819,7 @@ class GuanyinWorldApp {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const controls = 'input, select, textarea, summary, [contenteditable], '
       + '#sutraScrollCopyCanvas, #copyCharPad, .sutra-catalog-panel, .chant-audio-bar, .guqin-strings, .bow-center-wrap';
-    const scrollAreas = '.chant-room-layout, .copy-desk-panel, .hut-layout-grid';
+    const scrollAreas = '.chant-room-layout, .copy-desk-scroll, .hut-layout-grid';
     let swipe = null;
     let suppressClick = false;
 
@@ -943,6 +973,7 @@ class GuanyinWorldApp {
     if (!zenAudio.muted) zenAudio.startTempleAmbience();
     const inward = targetIdx > this.realmIdx;
     if (REALMS[this.realmIdx].id === 'chant') this._pauseChant('已暂停 · 可继续跟诵');
+    this._stopCopyAutoMuyu?.();
     this.transitioning = true;
 
     const currentRealm = REALMS[this.realmIdx];
@@ -1065,9 +1096,6 @@ class GuanyinWorldApp {
       if (!this.lotusSutra.chapters.some((c) => c.no === HEART_SUTRA_CHAPTER.no)) {
         this.lotusSutra.chapters = [HEART_SUTRA_CHAPTER, ...this.lotusSutra.chapters];
       }
-      document.getElementById('sutraStatsBadge').textContent =
-        `法华二十八品 · 附《心经》260字`;
-
       this.sutraIndex = buildSutraIndex(this.lotusSutra.chapters);
       this._selectChantChapter(25, null, { remember: false });
       this._populateCopyRoomSelector();
@@ -1872,13 +1900,13 @@ class GuanyinWorldApp {
       transform: reducedMotion ? 'none' : lightStyle.transform,
     };
     this._sanctuaryBowLight?.cancel();
-    this._sanctuaryBowAfterglow?.cancel();
+    afterglow.classList.remove('is-visible');
     glints.replaceChildren();
 
     const [intensity, reach, duration, fleckCount] = [
-      [0.68, 0.96, 3000, 12],
-      [0.88, 1.20, 3900, 20],
-      [1, 1.45, 5600, SANCTUARY_GOLD_FLECKS.length],
+      [0.48, 0.88, 2900, 4],
+      [0.78, 1.13, 3850, 15],
+      [1, 1.43, 5600, SANCTUARY_GOLD_FLECKS.length],
     ][tier - 1];
     const scale = (value) => reducedMotion ? 'none' : `scale(${value})`;
     this._sanctuaryBowLight = light.animate([
@@ -1889,12 +1917,8 @@ class GuanyinWorldApp {
     ], { duration });
 
     if (tier === 3) {
-      this._sanctuaryBowAfterglow = afterglow.animate([
-        { opacity: 0 },
-        { opacity: 1, offset: 0.35 },
-        { opacity: 0.85, offset: 0.58 },
-        { opacity: 0 },
-      ], { delay: 2500, duration: 3400, easing: 'ease-in-out' });
+      void afterglow.offsetWidth;
+      afterglow.classList.add('is-visible');
     }
 
     SANCTUARY_GOLD_FLECKS.slice(0, fleckCount).forEach(([x, y, size, angle], index) => {
@@ -1902,28 +1926,18 @@ class GuanyinWorldApp {
       fleck.className = 'sanctuary-bow-fleck';
       fleck.style.left = `${x}%`;
       fleck.style.top = `${y}%`;
-      fleck.style.setProperty('--fleck-size', `${Math.round(size * 3.2)}px`);
+      fleck.style.setProperty('--fleck-size', `${size}px`);
       fleck.style.setProperty('--fleck-angle', `${angle}deg`);
       glints.append(fleck);
 
       const drift = x < 50 ? -4 : 5;
       const delay = 90 + (index % 9) * duration * 0.024;
-      if (typeof fleck.animate === 'function') {
-        try {
-          fleck.animate([
-            { opacity: 0, transform: reducedMotion ? 'none' : 'translateY(-3px)', easing: 'ease-out' },
-            { opacity: 0.88 + (index % 3) * 0.06, offset: 0.18 + (index % 4) * 0.06, easing: 'ease-in-out' },
-            { opacity: 0.67, offset: 0.72, easing: 'ease-in-out' },
-            { opacity: 0, transform: reducedMotion ? 'none' : `translate(${drift}px, 5px)` },
-          ], { delay, duration: (duration - delay) * (tier === 3 ? 0.76 : 0.93) });
-        } catch (error) {
-          fleck.classList.add('is-fallback');
-          fleck.style.animationDelay = `${delay}ms`;
-        }
-      } else {
-        fleck.classList.add('is-fallback');
-        fleck.style.animationDelay = `${delay}ms`;
-      }
+      fleck.animate([
+        { opacity: 0, transform: reducedMotion ? 'none' : 'translateY(-3px)', easing: 'ease-out' },
+        { opacity: 0.88 + (index % 3) * 0.06, offset: 0.18 + (index % 4) * 0.06, easing: 'ease-in-out' },
+        { opacity: 0.67, offset: 0.72, easing: 'ease-in-out' },
+        { opacity: 0, transform: reducedMotion ? 'none' : `translate(${drift}px, 5px)` },
+      ], { delay, duration: (duration - delay) * (tier === 3 ? 0.76 : 0.93) });
     });
   }
 
@@ -2181,13 +2195,23 @@ class GuanyinWorldApp {
   }
 
   _drawOracleSlip() {
-    const slip = ORACLE_SLIPS[Math.floor(Math.random() * ORACLE_SLIPS.length)];
+    const raw = ORACLE_SLIPS_50[Math.floor(Math.random() * ORACLE_SLIPS_50.length)];
     const dateText = formatDate();
-    const record = { ...slip, date: dateText };
+    const record = {
+      no: `第${raw.no}签`,
+      grade: raw.grade,
+      title: `${raw.grade} · ${raw.title}`,
+      poem: raw.poem,
+      verse: Array.isArray(raw.poem) ? raw.poem.join('\n') : '',
+      meaning: raw.meaning,
+      note: raw.meaning,
+      practice: raw.practice,
+      date: dateText,
+    };
     this.currentOracleSlip = record;
 
     this.state.oracles.unshift(record);
-    if (this.state.oracles.length > 32) this.state.oracles.pop();
+    if (this.state.oracles.length > 50) this.state.oracles.pop();
     saveState(this.state);
 
     this._presentOracleSlip(record);
@@ -2202,16 +2226,47 @@ class GuanyinWorldApp {
     if (shakeStep) shakeStep.style.display = 'none';
     if (resultStep) resultStep.style.display = 'flex';
 
-    document.getElementById('oracleNo').textContent = `宋韵白描观音灵签 · ${slip.no}`;
-    document.getElementById('oracleTitle').textContent = slip.title;
-    document.getElementById('oracleVerse').textContent = slip.verse;
-    document.getElementById('oracleSource').textContent = `—— ${slip.source}`;
-    document.getElementById('oracleNote').textContent = slip.note;
+    const slipNo = typeof slip.no === 'number' ? `第${slip.no}签` : String(slip.no || '');
+    const slipTitle = slip.grade && !String(slip.title || '').includes('·')
+      ? `${slip.grade} · ${slip.title}`
+      : (slip.title || '');
+    const slipVerse = Array.isArray(slip.poem) ? slip.poem.join('\n') : (slip.verse || '');
+    const slipNote = slip.meaning || slip.note || '';
+
+    document.getElementById('oracleNo').textContent = `宋韵白描观音灵签 · ${slipNo}`;
+    document.getElementById('oracleTitle').textContent = slipTitle;
+    const verseEl = document.getElementById('oracleVerse');
+    verseEl.innerHTML = this._escape(slipVerse).replace(/\n/g, '<br>');
+
+    const sourceEl = document.getElementById('oracleSource');
+    if (slip.source) {
+      sourceEl.textContent = `—— ${slip.source}`;
+      sourceEl.style.display = 'block';
+    } else {
+      sourceEl.textContent = '';
+      sourceEl.style.display = 'none';
+    }
+
+    document.getElementById('oracleNote').textContent = slipNote;
     document.getElementById('oracleDateText').textContent = slip.date || formatDate();
+
+    const practiceBox = document.getElementById('oraclePracticeBox');
+    const practiceText = document.getElementById('oraclePracticeText');
+    if (practiceBox && practiceText) {
+      if (slip.practice) {
+        practiceText.textContent = slip.practice;
+        practiceBox.hidden = false;
+      } else {
+        practiceBox.hidden = true;
+      }
+    }
+
+    const disclaimerEl = document.getElementById('oracleDisclaimer');
+    if (disclaimerEl) disclaimerEl.textContent = ORACLE_DISCLAIMER;
 
     const aspectsBox = document.getElementById('oracleAspectsGrid');
     if (aspectsBox) {
-      if (slip.aspects) {
+      if (!slip.practice && slip.aspects) {
         const entries = [
           ['心境', slip.aspects.mind],
           ['事业', slip.aspects.career],
@@ -2291,10 +2346,8 @@ class GuanyinWorldApp {
       this.showToast('请先在米字格落笔写经，再导出墨宝长图');
       return;
     }
-    const sealTxt = getSealText(this.state.user?.name);
-    if (!this.copyCanvas.sealText) {
-      this.copyCanvas.stampSeal(sealTxt);
-    }
+    const { done, total } = this.copyCanvas.getProgress();
+    const complete = done === total && this._isCopySectionComplete();
     const ch = this._getCopyChapter();
     const chapterTitle = ch ? ch.title : '妙法蓮華經';
     this.showToast('正在装裱熟宣抄经墨宝长图…');
@@ -2302,13 +2355,14 @@ class GuanyinWorldApp {
       const dataUrl = await renderCopyPoster({
         sourceCanvas: this.copyCanvas.canvas,
         chapterTitle,
-        verseExcerpt: this.copyCanvas.verseText,
+        verseExcerpt: complete ? this.copyCanvas.verseText : '',
+        draftProgress: complete ? '' : `本页已写完 ${done} / ${total} 字`,
         userName: this.state.user?.name || '有缘居士',
-        sealText: sealTxt,
+        sealText: this.copyCanvas.sealText,
         sealHollow: this.state.user?.sealStyle === 'hollow',
         dateText: formatDate(),
       });
-      this._openPosterPreview(`熟宣墨宝 · ${chapterTitle}`, dataUrl, `观自在境抄经_${chapterTitle}.png`);
+      this._openPosterPreview(`${complete ? "熟宣墨宝" : "抄写中"} · ${chapterTitle}`, dataUrl, `观自在境抄经_${chapterTitle}.png`);
     } catch (err) {
       console.error('Copy poster export failed:', err);
       this.showToast('墨宝长图生成稍遇阻滞，请稍后重试');
@@ -2628,18 +2682,11 @@ class GuanyinWorldApp {
     });
 
     // 伴诵法器：引磬与木鱼
-    document.getElementById('chantBellBtn').addEventListener('click', () => {
-      zenAudio.playSingingBowl(523.25, 3.2);
-      vibrate(15);
-    });
+    document.getElementById('chantBellBtn').addEventListener('click', () => this._ringPracticeBell());
 
-    document.getElementById('muyuCountBadge').textContent = this.state.stats.muyuTaps;
+    this._syncMuyuCount();
     const strikeMuyu = () => {
-      zenAudio.playWoodenFish();
-      vibrate(12);
-      this.state.stats.muyuTaps += 1;
-      saveState(this.state);
-      document.getElementById('muyuCountBadge').textContent = this.state.stats.muyuTaps;
+      this._strikePracticeMuyu();
       this._spawnFloatMerit();
     };
 
@@ -3251,6 +3298,24 @@ class GuanyinWorldApp {
     }
   }
 
+  _ringPracticeBell() {
+    zenAudio.playSingingBowl(523.25, 3.2);
+    vibrate(15);
+  }
+
+  _syncMuyuCount() {
+    document.getElementById('muyuCountBadge').textContent = this.state.stats.muyuTaps;
+    document.getElementById('copyMuyuCountBadge').textContent = this.state.stats.muyuTaps;
+  }
+
+  _strikePracticeMuyu(options) {
+    zenAudio.playWoodenFish(options);
+    vibrate(12);
+    this.state.stats.muyuTaps += 1;
+    saveState(this.state);
+    this._syncMuyuCount();
+  }
+
   _spawnFloatMerit() {
     const words = ['梵音清净 +1', '功德 +1', '心安 +1', '法喜 +1'];
     const span = document.createElement('span');
@@ -3288,6 +3353,60 @@ class GuanyinWorldApp {
      第六重：熟宣抄经室（独立写经房间 · 乌丝栏手写体长卷 · 二十八品任选）
      ======================================================================== */
   _initCopyRoomLayer() {
+    document.getElementById('copyBellBtn').addEventListener('click', () => this._ringPracticeBell());
+    document.getElementById('tapCopyMuyuBtn').addEventListener('click', () => {
+      this._strikePracticeMuyu({ volumeScale: 0.55 });
+    });
+
+    const muyuToggle = document.getElementById('copyMuyuToggleBtn');
+    const syncMuyuToggle = () => {
+      const enabled = this.state.copyMuyuEnabled !== false;
+      muyuToggle.setAttribute('aria-pressed', String(enabled));
+      muyuToggle.classList.toggle('is-active', enabled);
+      muyuToggle.firstElementChild.textContent = enabled ? '：开' : '：关';
+    };
+    syncMuyuToggle();
+    muyuToggle.addEventListener('click', () => {
+      this.state.copyMuyuEnabled = this.state.copyMuyuEnabled === false;
+      saveState(this.state);
+      syncMuyuToggle();
+    });
+
+    const autoMuyu = document.getElementById('copyAutoMuyuBtn');
+    const syncAutoMuyu = (running) => {
+      autoMuyu.setAttribute('aria-pressed', String(running));
+      autoMuyu.classList.toggle('is-active', running);
+      autoMuyu.firstElementChild.textContent = running ? '：开' : '：关';
+      muyuToggle.disabled = running;
+      muyuToggle.firstElementChild.textContent = running ? '：伴奏中' : this.state.copyMuyuEnabled === false ? '：关' : '：开';
+    };
+    this._stopCopyAutoMuyu = () => {
+      if (this.copyAutoMuyuTimer === null) return;
+      clearInterval(this.copyAutoMuyuTimer);
+      this.copyAutoMuyuTimer = null;
+      syncAutoMuyu(false);
+    };
+    const playAutoMuyu = () => {
+      if (zenAudio.muted || document.hidden || REALMS[this.realmIdx].id !== 'copy') {
+        this._stopCopyAutoMuyu();
+        return;
+      }
+      zenAudio.playWoodenFish({ volumeScale: 0.30 });
+    };
+    autoMuyu.addEventListener('click', () => {
+      if (this.copyAutoMuyuTimer !== null) {
+        this._stopCopyAutoMuyu();
+        return;
+      }
+      if (zenAudio.muted) {
+        this.showToast('请先解除全局静音');
+        return;
+      }
+      this.copyAutoMuyuTimer = setInterval(playAutoMuyu, 1200);
+      syncAutoMuyu(true);
+      playAutoMuyu();
+    });
+
     document.getElementById('copyChapterSelect').addEventListener('change', (event) => {
       this.copyPinNo = Number(event.target.value);
       this.copyParaIdx = 0;
@@ -3353,10 +3472,15 @@ class GuanyinWorldApp {
       setTimeout(() => zenAudio.playLotusChime(true), 220);
 
       const ch = this._getCopyChapter();
-      const excerpt = this.copyCanvas.verseText.slice(0, 18);
+      const { done, total } = this.copyCanvas.getProgress();
+      const complete = done === total && this._isCopySectionComplete();
+      const excerpt = complete
+        ? this.copyCanvas.verseText.slice(0, 18) + (total > 18 ? '……' : '')
+        : `抄写中 · 本页已写完 ${done} / ${total} 字`;
+      this._saveCopyDraft();
       this.state.copies.unshift({
         id: `cp_${Date.now()}`,
-        verse: `《${ch ? ch.title : '妙法莲华经'}》手写卷：${excerpt}……`,
+        verse: `《${ch ? ch.title : '妙法莲华经'}》手写卷：${excerpt}`,
         date: formatDate(),
       });
       this._markDailyTask('copy');
@@ -3382,7 +3506,9 @@ class GuanyinWorldApp {
 
   _getCopyChapter() {
     if (!this.lotusSutra) return null;
-    return this.lotusSutra.chapters.find((c) => c.no === this.copyPinNo) || this.lotusSutra.chapters[24];
+    return this.lotusSutra.chapters.find((c) => c.no === this.copyPinNo)
+      || this.lotusSutra.chapters.find((c) => c.no === 25)
+      || this.lotusSutra.chapters[0];
   }
 
   async _openCopyDraft(point = this.state.copyPoint) {
@@ -3449,6 +3575,19 @@ class GuanyinWorldApp {
     } finally {
       this.restoringCopy = false;
     }
+  }
+
+  _isCopySectionComplete() {
+    const passage = this._getCopyPassage();
+    if (!passage) return false;
+    const point = this._getCopyPoint();
+    const pageCount = Math.ceil(passage.chars.length / 42);
+    for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
+      if (pageIndex === point.pageIndex) continue;
+      const key = this._copyPointKey({ ...point, pageIndex });
+      if (this.state.copyDrafts[key]?.activeIdx !== -1) return false;
+    }
+    return true;
   }
 
   _getCopyPoint() {
@@ -3640,6 +3779,7 @@ class GuanyinWorldApp {
     this._initDailyPracticeModal();
     this._initMalaModal();
     this._initDedicationModal();
+    this.theaters = initSanctuaryTheaters(this);
 
     // 侧边抽屉与苍松崖舍快捷入口
     const bindNavOpen = (id, fn) => {
@@ -3653,9 +3793,6 @@ class GuanyinWorldApp {
     bindNavOpen('drawerDailyBtn', () => this._openDailyPracticeModal());
     bindNavOpen('drawerMalaBtn', () => this._openMalaModal());
     bindNavOpen('drawerDedicationBtn', () => this._openDedicationModal('日常静修'));
-    bindNavOpen('hutDailyBtn', () => this._openDailyPracticeModal());
-    bindNavOpen('hutMalaBtn', () => this._openMalaModal());
-    bindNavOpen('hutDedicationBtn', () => this._openDedicationModal('苍松崖舍静修'));
   }
 
   // ---------- 1. 诵经堂：生僻字注音 & 白话义解 ----------
@@ -3914,7 +4051,10 @@ class GuanyinWorldApp {
 
     document.getElementById('dailyStreakCount').textContent = `${streak} 天`;
     document.getElementById('dailyMonthCount').textContent = `${monthCount} 天`;
-    document.getElementById('dailyTodayProgress').textContent = `${Math.min(todayCount, 6)} / 2`;
+    document.getElementById('dailyTodayProgress').textContent = `${todayCount} 项`;
+    document.getElementById('dailyTodayStatus').textContent = todayCount >= 2
+      ? '今日已完成 · 金莲已绽放'
+      : '今日已完成 · 满 2 项绽放金莲';
 
     document.querySelectorAll('[data-daily-tab]').forEach((tab) => {
       const active = tab.dataset.dailyTab === this.dailyTab;
@@ -3939,6 +4079,7 @@ class GuanyinWorldApp {
         <button class="daily-task-badge" type="button">${done ? '已圆满' : '前往静修'}</button>
       `;
       const btn = row.querySelector('.daily-task-badge');
+      btn.disabled = done;
       if (!done) {
         btn.addEventListener('click', () => {
           this._closeModal('dailyPracticeModal');
@@ -4103,7 +4244,7 @@ class GuanyinWorldApp {
   // ---------- 108 颗佛珠：写实笔触绘制（木纹 / 石纹 / 穿绳 / 三通 / 流苏） ----------
   _malaPalette() {
     const mat = MALA_MATERIALS.find((m) => m.id === this.malaMaterialId) || MALA_MATERIALS[0];
-    return mat.scene || MALA_MATERIALS[0].scene;
+    return { ...mat.scene, grain: mat.grain };
   }
 
   _seedRandom(seed) {
@@ -4565,6 +4706,22 @@ class GuanyinWorldApp {
     });
   }
 
+  _trapDialogTab(event, dialog) {
+    if (event.key !== 'Tab') return;
+    const controls = [...dialog.querySelectorAll('button, input, textarea, select, a[href], [tabindex="0"]')]
+      .filter((control) => !control.disabled && control.getClientRects().length
+        && getComputedStyle(control).visibility === 'visible');
+    const first = controls[0] || dialog;
+    const last = controls[controls.length - 1] || dialog;
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      event.preventDefault();
+      last.focus({ preventScroll: true });
+    } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+  }
+
   _initModals() {
     this.dialogTriggers = new WeakMap();
     document.querySelectorAll('[data-close]').forEach((button) => {
@@ -4590,19 +4747,7 @@ class GuanyinWorldApp {
           this._closeModal(dialog.id);
           return;
         }
-        if (event.key !== 'Tab') return;
-        const controls = [...dialog.querySelectorAll('button, input, textarea, select, a[href], [tabindex="0"]')]
-          .filter((control) => !control.disabled && control.getClientRects().length
-            && getComputedStyle(control).visibility === 'visible');
-        const first = controls[0] || dialog;
-        const last = controls[controls.length - 1] || dialog;
-        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
-          event.preventDefault();
-          last.focus({ preventScroll: true });
-        } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
-          event.preventDefault();
-          first.focus({ preventScroll: true });
-        }
+        this._trapDialogTab(event, dialog);
       });
     });
   }
@@ -4627,6 +4772,13 @@ class GuanyinWorldApp {
   _closeModal(id) {
     const dialog = document.getElementById(id);
     if (!dialog.classList.contains('open')) return;
+    if (id === 'oracleModal') {
+      clearInterval(this._oracleShakeTimer);
+      this._oracleShakeTimer = null;
+      this._oracleShaking = false;
+    } else if (id === 'universalGateModal') {
+      this.theaters?.stopTimers?.();
+    }
     dialog.classList.remove('open');
     dialog.inert = true;
     const trigger = this.dialogTriggers.get(dialog);

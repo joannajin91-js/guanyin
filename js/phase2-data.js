@@ -11,7 +11,7 @@ export const DAILY_PRACTICE_SESSIONS = {
     tasks: [
       { key: 'gate', title: '入山净手或撞响晨钟', desc: '前往第二重苍松古门，掬泉净手或拉木撞钟', realmIdx: 1 },
       { key: 'sanctuary', title: '佛前燃香或至诚礼拜', desc: '前往第四重慈颜圣境，敬献清香或合十礼佛', realmIdx: 3 },
-      { key: 'chant', title: '晨诵《心经》或任意一品', desc: '前往第五重梵音诵经堂，跟诵或静心默读', realmIdx: 4 },
+      { key: 'chant', title: '晨诵《心经》或任意一品', desc: '在梵音诵经堂跟诵至本经或本品结束', realmIdx: 4 },
     ],
   },
   evening: {
@@ -20,8 +20,8 @@ export const DAILY_PRACTICE_SESSIONS = {
     subtitle: '申酉戌亥 · 供灯写经，安顿一日浮尘思绪',
     tasks: [
       { key: 'wish', title: '莲池放灯或佛龛供长明灯', desc: '前往第三重玄岩莲池许愿，或第四重点亮长明灯', realmIdx: 2 },
-      { key: 'copy', title: '熟宣抄经落笔静心', desc: '前往第六重熟宣抄经室，临写《心经》或《法华经》', realmIdx: 5 },
-      { key: 'mala', title: '拨珠念佛或盘坐静修', desc: '打开 108 颗佛珠静心拨珠，或在诵经堂盘坐静修', action: 'mala' },
+      { key: 'copy', title: '熟宣抄经 · 盖章收录', desc: '在熟宣抄经室落笔后，点击「盖章收录」登记', realmIdx: 5 },
+      { key: 'mala', title: '拨珠念佛', desc: '打开 108 颗佛珠，本圈拨到第 9 颗即可登记', action: 'mala' },
     ],
   },
 };

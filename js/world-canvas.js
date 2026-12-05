@@ -831,6 +831,7 @@ export class SutraScrollCopyCanvas {
       cell.handStrokes = record.handStrokes;
     }
     this.activeIdx = draft.activeIdx;
+    if (typeof draft.sealText === 'string') this.sealText = draft.sealText;
     this._notifyProgress();
     this.redraw();
   }
@@ -839,6 +840,7 @@ export class SutraScrollCopyCanvas {
     return {
       text: this.verseText,
       activeIdx: this.activeIdx,
+      ...(this.sealText ? { sealText: this.sealText } : {}),
       cells: this.cells
         .filter(({ inkedStrokes, handStrokes }) => inkedStrokes || handStrokes?.length)
         .map(({ idx, inkedStrokes, handStrokes }) => ({ idx, inkedStrokes, handStrokes })),
@@ -952,7 +954,7 @@ export class SutraScrollCopyCanvas {
     this.activeIdx = nextIdx;
     this._notifyProgress();
     this._kickAnim();
-    if (!silent) this.callbacks.onCommitChar?.(cell);
+    if (!silent) this.callbacks.onCommitChar?.(nextIdx === -1);
   }
 
   _releasePointer() {
@@ -1023,12 +1025,15 @@ export class SutraScrollCopyCanvas {
     }, 1150);
   }
 
+  getProgress() {
+    return { done: this.cells.filter((cell) => this._isComplete(cell)).length, total: this.cells.length };
+  }
+
   _notifyProgress() {
     const current = this.cells[this.activeIdx];
     const glyph = this._glyph(current);
     this.callbacks.onProgressChange?.({
-      done: this.cells.filter((cell) => this._isComplete(cell)).length,
-      total: this.cells.length,
+      ...this.getProgress(),
       index: this.activeIdx,
       char: current?.ch || '',
       completedStrokes: current?.inkedStrokes || 0,

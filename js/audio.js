@@ -45,8 +45,6 @@ class ZenAudioEngine {
     this.currentRealmId = 'panorama';
     this._bgSuspended = false;
     this._fallbackPool = new Map();
-    this._ambienceBuffers = new Map();
-    this._ambiencePreloadStarted = false;
 
     // 多轨环境音总线（全部接入 Web Audio GainNode，确保 iOS/Android 手机音量淡入淡出与开关 100% 生效）
     this.birdsTrack = null;
@@ -157,28 +155,6 @@ class ZenAudioEngine {
   }
 
   /**
-   * 进页面即预取并解码环境音，消除「点了才有声、还要等两三秒」的启动延迟。
-   * 解码不依赖 AudioContext 处于 running 状态，因此可在首次手势前安全完成。
-   */
-  preloadAmbienceBuffers() {
-    if (this._ambiencePreloadStarted) return;
-    this._ambiencePreloadStarted = true;
-    const ctx = this._ensureContext();
-    if (!ctx) return;
-    ['assets/audio/mountain_birds_ambience.ogg', 'assets/audio/real_spring_water.ogg'].forEach((path) => {
-      const url = assetUrl(path);
-      if (this._ambienceBuffers.has(url)) return;
-      fetch(url)
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('missing'))))
-        .then((buf) => ctx.decodeAudioData(buf))
-        .then((decoded) => {
-          this._ambienceBuffers.set(url, decoded);
-        })
-        .catch(() => {});
-    });
-  }
-
-  /**
    * 创建零卡顿内存级循环环境轨：
    * 优先将音频一次性解码进 Web Audio AudioBuffer 内存循环（彻底消除网络重缓冲、循环缝隙卡顿与 iOS 音量锁死）；
    * 若浏览器不支持该格式解码，则自动降级为 preload='auto' 的 HTMLAudioElement 兜底。
@@ -198,19 +174,6 @@ class ZenAudioEngine {
     };
 
     if (ctx) {
-      const cached = this._ambienceBuffers.get(url);
-      if (cached) {
-        // 预加载命中：0 延迟立即起播
-        const src = ctx.createBufferSource();
-        src.buffer = cached;
-        src.loop = true;
-        src.connect(gainNode);
-        src.start(0);
-        holder.bufferSrc = src;
-        holder.usingBuffer = true;
-        this._updateSpatialMix(0.6);
-        return holder;
-      }
       fetch(url)
         .then((r) => {
           if (!r.ok) throw new Error('fetch failed');
@@ -219,7 +182,6 @@ class ZenAudioEngine {
         .then((buf) => ctx.decodeAudioData(buf))
         .then((decoded) => {
           const src = ctx.createBufferSource();
-          this._ambienceBuffers.set(url, decoded);
           src.buffer = decoded;
           src.loop = true;
           src.connect(gainNode);
@@ -314,6 +276,7 @@ class ZenAudioEngine {
       panorama: ['windchimes'],
       gate: ['bell', 'water'],
       chant: ['muyu'],
+      copy: ['muyu'],
       hut: ['windchimes'],
     }[this.currentRealmId];
     if (names && (this.ambienceEnabled || !['panorama', 'hut'].includes(this.currentRealmId))) {
@@ -770,7 +733,7 @@ class ZenAudioEngine {
     this._playFallbackSample('assets/audio/real_temple_bell.ogg', vol);
   }
 
-  _playFallbackSample(relPath, volume = 0.7, maxMs = 0) {
+  _playFallbackSample(relPath, volume = 0.7, maxMs = 0, playbackRate = 1) {
     if (this.muted || this._bgSuspended) return;
     const url = assetUrl(relPath);
     let a = this._fallbackPool.get(url);
@@ -781,6 +744,8 @@ class ZenAudioEngine {
     try {
       a.currentTime = 0;
       a.volume = volume;
+      a.playbackRate = playbackRate;
+      a.preservesPitch = false;
       a.play().catch(() => {});
       if (maxMs > 0) {
         clearTimeout(a._stopTimer);
@@ -996,17 +961,18 @@ class ZenAudioEngine {
   /**
    * 真实实录檀木木鱼声（AudioBuffer 零延迟复音叠加 + 细微自然力度微调，绝非电子合成音）
    */
-  playWoodenFish() {
-    if (this.muted) return;
+  playWoodenFish({ volumeScale = 1, pitchScale = 1 } = {}) {
+    if (this.muted || this._bgSuspended) return;
     const ctx = this._ensureContext();
+    const volume = (this._isChantDucking() ? 0.26 : 0.48) * volumeScale;
 
     if (ctx && this.muyuBuffer) {
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();
       src.buffer = this.muyuBuffer;
       // 模拟真实手敲木鱼极细微的力度与音高自然变化（±1.8%）
-      src.playbackRate.value = 0.982 + Math.random() * 0.036;
-      gain.gain.value = (this._isChantDucking() ? 0.26 : 0.48) + Math.random() * 0.06;
+      src.playbackRate.value = pitchScale * (0.982 + Math.random() * 0.036);
+      gain.gain.value = volume + Math.random() * 0.06 * volumeScale;
       src.connect(gain);
       gain.connect(this.effectsBus);
       src.start(0);
@@ -1014,7 +980,7 @@ class ZenAudioEngine {
     }
 
     if (ctx) this._preloadRealSamples(ctx, ['muyu']);
-    this._playFallbackSample('assets/audio/real_muyu.mp3', this._isChantDucking() ? 0.26 : 0.48);
+    this._playFallbackSample('assets/audio/real_muyu.mp3', volume, 0, pitchScale);
   }
 
   playPaperStroke() {
