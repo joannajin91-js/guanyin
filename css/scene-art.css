@@ -924,6 +924,22 @@
   /* 默认：金殿宝相（cam=0 · 宽屏） */
   --light-x: 50%;
   --light-y: 28%;
+  --spark-rx: 21%;
+  --spark-ry: 13%;
+  --bloom-rx: 30%;
+  --bloom-ry: 24%;
+  --face-x: 50%;
+  --face-y: 33%;
+  --face-rx: 9%;
+  --face-ry: 6%;
+  --spot-top: 37%;
+  --spot-bottom: 58%;
+  --spot-spread: 34%;
+  --spot-halo: 0;
+  --aura-x: 50%;
+  --aura-y: 36%;
+  --aura-rx: 26%;
+  --aura-ry: 24%;
   --light-width: clamp(135px, 21%, 360px);
   --light-height: 40%;
   --halo-x: 50%;
@@ -948,29 +964,25 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  transform: scale(0.84);
+  transform: scale(0.94);
   transform-origin: var(--light-x) var(--light-y);
-  filter: blur(18px);
-  /* 面部保护区：圣光绕行，佛面不被灯火洗白 */
-  -webkit-mask-image: radial-gradient(ellipse 20% 10.5% at var(--light-x) var(--light-y),
-      transparent 0 62%, #000 100%);
-  mask-image: radial-gradient(ellipse 20% 10.5% at var(--light-x) var(--light-y),
-      transparent 0 62%, #000 100%);
+  filter: blur(14px) saturate(110%);
+  -webkit-mask-image: radial-gradient(ellipse calc(var(--face-rx) * 2.6) calc(var(--face-ry) * 3) at var(--face-x) var(--face-y), transparent 0 72%, #000 100%);
+  mask-image: radial-gradient(ellipse calc(var(--face-rx) * 2.6) calc(var(--face-ry) * 3) at var(--face-x) var(--face-y), transparent 0 58%, #000 100%);
   background:
-    radial-gradient(ellipse var(--light-width) var(--light-height) at var(--light-x) var(--light-y),
-      transparent 0 58%, var(--halo-core) 68%, var(--halo-mid) 82%, transparent 100%),
-    radial-gradient(ellipse calc(var(--light-width) * 1.45) calc(var(--light-height) * 0.72)
-      at calc(var(--light-x) - var(--light-width) * 0.38) calc(var(--light-y) - 2%),
-      var(--halo-mid), var(--halo-outer) 56%, transparent 100%),
-    radial-gradient(ellipse calc(var(--light-width) * 1.12) calc(var(--light-height) * 0.95)
-      at calc(var(--light-x) + var(--light-width) * 0.42) calc(var(--light-y) + 5%),
-      var(--halo-outer), transparent 72%);
+    radial-gradient(ellipse var(--bloom-rx, 40%) var(--bloom-ry, 30%) at var(--light-x) var(--light-y),
+      rgba(255, 240, 199, 0.15) 0 36%,
+      rgba(255, 218, 150, 0.07) 66%,
+      rgba(255, 198, 110, 0.04) 84%,
+      rgba(255, 190, 96, 0) 100%);
 }
 
 /* 视角 1：石窟圣像（砂岩浮雕背光 · 温润晨雾象牙金，柔和融入山洞天光） */
 .hall-alt .sanctuary-bow-effects {
   --light-x: 50%;
   --light-y: 25%;
+  --spark-rx: 20%;
+  --spark-ry: 14%;
   --halo-x: 50%;
   --halo-y: 22%;
   --halo-w: clamp(210px, 30%, 500px);
@@ -988,6 +1000,8 @@
 .hall-gold-closeup .sanctuary-bow-effects {
   --light-x: 64.5%;
   --light-y: 30%;
+  --spark-rx: 30%;
+  --spark-ry: 20%;
   --light-width: clamp(160px, 24%, 420px);
   --light-height: 44%;
   --halo-x: 64.5%;
@@ -1007,6 +1021,8 @@
 .hall-closeup .sanctuary-bow-effects {
   --light-x: 64%;
   --light-y: 34%;
+  --spark-rx: 21%;
+  --spark-ry: 14%;
   --light-width: clamp(150px, 22%, 380px);
   --light-height: 42%;
   --halo-x: 64%;
@@ -1044,10 +1060,10 @@
 .sanctuary-bow-afterglow {
   position: absolute;
   z-index: 1;
-  top: var(--halo-y);
-  left: var(--halo-x);
-  width: var(--halo-w);
-  height: var(--halo-h);
+  top: var(--light-y);
+  left: var(--light-x);
+  width: calc(var(--spark-rx) * 2.32);
+  height: calc(var(--spark-ry) * 2.32);
   transform: translate(-50%, -50%) scale(0.92);
   opacity: 0;
   pointer-events: none;
@@ -1063,29 +1079,105 @@
   pointer-events: none;
 }
 
-/* 内层：贴合造像宝冠与背光的柔和头光；中央留空，圣光只绕佛面而行，绝不覆盖面部 */
+/* 余晖：极淡的暖光慢慢散开，只做呼吸收尾，不画任何轮廓 */
 .sanctuary-bow-afterglow::before {
-  inset: 8%;
-  filter: blur(var(--ring-blur));
-  background:
-    radial-gradient(ellipse closest-side at 50% 48%,
-      transparent 0 72%,
-      rgba(255, 238, 198, 0.55) 80%,
-      var(--ring-glow) 86%,
-      var(--halo-mid) 93%,
-      transparent 100%);
-}
-
-/* 外层：大范围流金空气光晕，同样中央透空，让圣像面部保持清晰 */
-.sanctuary-bow-afterglow::after {
-  inset: -26%;
-  filter: blur(var(--halo-blur));
+  inset: -14%;
+  filter: blur(26px);
+  -webkit-mask-image: radial-gradient(ellipse calc(var(--face-rx) * 3) calc(var(--face-ry) * 3.4) at var(--face-x) var(--face-y), transparent 0 72%, #000 100%);
+  mask-image: radial-gradient(ellipse calc(var(--face-rx) * 3) calc(var(--face-ry) * 3.4) at var(--face-x) var(--face-y), transparent 0 58%, #000 100%);
   background:
     radial-gradient(ellipse closest-side at 50% 50%,
-      transparent 0 40%,
-      var(--halo-mid) 60%,
-      var(--halo-outer) 74%,
-      transparent 94%);
+      rgba(255, 238, 200, 0.16) 0 40%,
+      rgba(255, 210, 140, 0.07) 70%,
+      transparent 92%);
+}
+
+/* 佛光外溢：造像自身的亮部化开，像光从鎏金里溢到空气里，无轮廓 */
+.sanctuary-bow-bloom {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center center;
+  filter: brightness(2.05) contrast(1.62) saturate(64%) blur(16px);
+  transform-origin: var(--aura-x, 50%) var(--aura-y, 36%);
+  -webkit-mask-image: radial-gradient(ellipse calc(var(--aura-rx, 25%) * 1.22) calc(var(--aura-ry, 23%) * 1.26) at var(--aura-x, 50%) var(--aura-y, 36%),
+    #000 0 40%, rgba(0, 0, 0, 0.5) 68%, transparent 88%);
+  mask-image: radial-gradient(ellipse calc(var(--aura-rx, 25%) * 1.22) calc(var(--aura-ry, 23%) * 1.26) at var(--aura-x, 50%) var(--aura-y, 36%),
+    #000 0 40%, rgba(0, 0, 0, 0.5) 68%, transparent 88%);
+  will-change: opacity, transform;
+  pointer-events: none;
+}
+
+/* 佛光：把殿堂原图自身提亮后叠回原位——光只从鎏金造像里透出来，
+   没有光圈、光斑、雾罩；遮罩只覆盖造像本身，边缘极柔。 */
+.sanctuary-bow-aura {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center center;
+  filter: brightness(1.16) contrast(1.1) saturate(104%) blur(1.2px);
+  transform-origin: var(--aura-x, 50%) var(--aura-y, 36%);
+  -webkit-mask-image: radial-gradient(ellipse var(--aura-rx, 25%) var(--aura-ry, 23%) at var(--aura-x, 50%) var(--aura-y, 36%),
+    #000 0 46%, rgba(0, 0, 0, 0.55) 72%, transparent 92%);
+  mask-image: radial-gradient(ellipse var(--aura-rx, 25%) var(--aura-ry, 23%) at var(--aura-x, 50%) var(--aura-y, 36%),
+    #000 0 46%, rgba(0, 0, 0, 0.55) 72%, transparent 92%);
+  will-change: opacity, transform;
+  pointer-events: none;
+}
+
+/* 光斑：不规则的光落在鎏金佛身上，明灭无规律，没有圈、没有轮廓 */
+.sanctuary-bow-spots {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.sanctuary-bow-spot {
+  position: absolute;
+  width: calc(var(--spot-size) * 2.1);
+  height: calc(var(--spot-size) * var(--spot-ratio, 1.5));
+  transform: translate(-50%, -50%);
+  border-radius: var(--blob, 46% 54% 58% 42% / 48% 52% 42% 58%);
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at 46% 44%,
+      rgba(255, 255, 248, 0.47) 0 22%,
+      rgba(255, 238, 190, 0.43) 46%,
+      rgba(255, 206, 118, 0.17) 68%,
+      rgba(255, 186, 92, 0) 86%);
+  filter: blur(2.6px) saturate(122%);
+  will-change: opacity, transform;
+}
+
+/* 闪烁光点：环绕佛身的光晕由一颗颗明灭的金星组成 */
+.sanctuary-bow-sparks {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.sanctuary-bow-spark {
+  position: absolute;
+  width: var(--spark-size);
+  height: var(--spark-size);
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle,
+    #fffdf4 0 26%,
+    rgba(255, 226, 158, 0.92) 44%,
+    rgba(255, 190, 96, 0.28) 68%,
+    rgba(255, 178, 72, 0) 100%);
+  filter: drop-shadow(0 0 5px rgba(255, 198, 104, 0.95));
+  will-change: opacity, transform;
 }
 
 .sanctuary-bow-afterglow.is-visible {
@@ -1093,22 +1185,13 @@
 }
 
 @keyframes sanctuaryThirdBowHalo {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.90);
-  }
-  24% {
-    opacity: var(--halo-peak);
-    transform: translate(-50%, -50%) scale(1.0);
-  }
-  58% {
-    opacity: calc(var(--halo-peak) * 0.88);
-    transform: translate(-50%, -50%) scale(1.06);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.12);
-  }
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.98); }
+  9% { opacity: var(--halo-peak); transform: translate(-50%, -50%) scale(1); }
+  20% { opacity: calc(var(--halo-peak) * 0.22); }
+  34% { opacity: calc(var(--halo-peak) * 0.86); }
+  48% { opacity: calc(var(--halo-peak) * 0.3); }
+  62% { opacity: calc(var(--halo-peak) * 0.62); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); }
 }
 
 .sanctuary-bow-fleck {
@@ -1137,6 +1220,20 @@
   .sanctuary-bow-effects {
     --light-x: 50%;
     --light-y: 31%;
+    --bloom-rx: 34%;
+    --bloom-ry: 26%;
+    --face-x: 50%;
+    --face-y: 33%;
+    --face-rx: 10%;
+    --face-ry: 6%;
+    --spot-top: 38%;
+    --spot-bottom: 59%;
+    --spot-spread: 34%;
+    --spot-halo: 0;
+    --aura-x: 50%;
+    --aura-y: 36%;
+    --aura-rx: 26%;
+    --aura-ry: 24%;
     --light-width: 44%;
     --light-height: 32%;
     --halo-x: 50%;
@@ -1150,6 +1247,18 @@
   .hall-alt .sanctuary-bow-effects {
     --light-x: 50%;
     --light-y: 31%;
+    --face-x: 50%;
+    --face-y: 28%;
+    --face-rx: 10%;
+    --face-ry: 6%;
+    --spot-top: 36%;
+    --spot-bottom: 62%;
+    --spot-spread: 36%;
+    --spot-halo: 0;
+    --aura-x: 51%;
+    --aura-y: 35%;
+    --aura-rx: 26%;
+    --aura-ry: 29%;
     --halo-x: 50%;
     --halo-y: 29%;
     --halo-w: 58%;
@@ -1159,6 +1268,18 @@
   .hall-gold-closeup .sanctuary-bow-effects {
     --light-x: 50%;
     --light-y: 29%;
+    --face-x: 50%;
+    --face-y: 31%;
+    --face-rx: 11%;
+    --face-ry: 7%;
+    --spot-top: 38%;
+    --spot-bottom: 68%;
+    --spot-spread: 40%;
+    --spot-halo: 0;
+    --aura-x: 50%;
+    --aura-y: 39%;
+    --aura-rx: 30%;
+    --aura-ry: 34%;
     --light-width: 56%;
     --light-height: 36%;
     --halo-x: 50%;
@@ -1170,6 +1291,18 @@
   .hall-closeup .sanctuary-bow-effects {
     --light-x: 64%;
     --light-y: 33%;
+    --face-x: 50%;
+    --face-y: 43%;
+    --face-rx: 31%;
+    --face-ry: 11%;
+    --spot-top: 56%;
+    --spot-bottom: 82%;
+    --spot-spread: 32%;
+    --spot-halo: 0;
+    --aura-x: 52%;
+    --aura-y: 44%;
+    --aura-rx: 44%;
+    --aura-ry: 42%;
     --halo-x: 64%;
     --halo-y: 31%;
     --halo-w: 64%;
