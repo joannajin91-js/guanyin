@@ -1,0 +1,5 @@
+Mural brush typeface: Bakudai Regular (subset), max32002 and Kouzan Aoyagi.
+https://github.com/max32002/bakudaifont/tree/1.48
+
+Stroke medians: Make Me a Hanzi graphics.txt (subset). 闇 is composed from 門 and 音.
+https://github.com/skishore/makemeahanzi
