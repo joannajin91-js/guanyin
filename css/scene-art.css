@@ -936,7 +936,7 @@
   --ring-glow: rgba(255, 228, 162, 0.24);
   --halo-blur: 22px;
   --ring-blur: 14px;
-  --halo-peak: 0.92;
+  --halo-peak: 0.70;
   position: absolute;
   inset: 0;
   isolation: isolate;
@@ -951,9 +951,14 @@
   transform: scale(0.84);
   transform-origin: var(--light-x) var(--light-y);
   filter: blur(18px);
+  /* 面部保护区：圣光绕行，佛面不被灯火洗白 */
+  -webkit-mask-image: radial-gradient(ellipse 20% 10.5% at var(--light-x) var(--light-y),
+      transparent 0 62%, #000 100%);
+  mask-image: radial-gradient(ellipse 20% 10.5% at var(--light-x) var(--light-y),
+      transparent 0 62%, #000 100%);
   background:
     radial-gradient(ellipse var(--light-width) var(--light-height) at var(--light-x) var(--light-y),
-      var(--halo-core), var(--halo-mid) 44%, transparent 100%),
+      transparent 0 58%, var(--halo-core) 68%, var(--halo-mid) 82%, transparent 100%),
     radial-gradient(ellipse calc(var(--light-width) * 1.45) calc(var(--light-height) * 0.72)
       at calc(var(--light-x) - var(--light-width) * 0.38) calc(var(--light-y) - 2%),
       var(--halo-mid), var(--halo-outer) 56%, transparent 100%),
@@ -976,7 +981,7 @@
   --ring-glow: rgba(255, 238, 198, 0.20);
   --halo-blur: 24px;
   --ring-blur: 16px;
-  --halo-peak: 0.86;
+  --halo-peak: 0.66;
 }
 
 /* 视角 3：金身近瞻（右中鎏金造像 · 贴合圆雕背光与宝冠，暖琥珀金韵） */
@@ -995,7 +1000,7 @@
   --ring-glow: rgba(255, 226, 154, 0.22);
   --halo-blur: 26px;
   --ring-blur: 16px;
-  --halo-peak: 0.90;
+  --halo-peak: 0.70;
 }
 
 /* 视角 2：慈颜近瞻（玄黛石雕侧面近景 · 极柔暗金微雾，与面颊流金侧光浑然一体） */
@@ -1014,7 +1019,7 @@
   --ring-glow: rgba(255, 214, 134, 0.16);
   --halo-blur: 30px;
   --ring-blur: 20px;
-  --halo-peak: 0.82;
+  --halo-peak: 0.62;
 }
 
 .sanctuary-bow-glints {
@@ -1024,6 +1029,15 @@
   width: calc(var(--light-width) * 2);
   height: var(--light-height);
   transform: translate(-50%, -44%);
+}
+
+/* 第三拜：洒金改为整片佛前飘落，覆盖圣像上半身与供台之间的空气 */
+.sanctuary-bow-glints.is-raining {
+  top: 10%;
+  left: 50%;
+  width: 92%;
+  height: 68%;
+  transform: translate(-50%, 0);
 }
 
 /* 第三拜圆满圣光：三层大半径羽化光晕（背光柔晕 + 极淡头光 + 环境流岚），无任何生硬圆环边缘 */
@@ -1049,27 +1063,29 @@
   pointer-events: none;
 }
 
-/* 内层：贴合造像宝冠与背光的柔和头光（羽化过渡，绝不出现生硬边线） */
+/* 内层：贴合造像宝冠与背光的柔和头光；中央留空，圣光只绕佛面而行，绝不覆盖面部 */
 .sanctuary-bow-afterglow::before {
   inset: 8%;
   filter: blur(var(--ring-blur));
   background:
     radial-gradient(ellipse closest-side at 50% 48%,
-      var(--halo-core) 0%,
-      var(--ring-glow) 38%,
-      var(--halo-mid) 62%,
+      transparent 0 72%,
+      rgba(255, 238, 198, 0.55) 80%,
+      var(--ring-glow) 86%,
+      var(--halo-mid) 93%,
       transparent 100%);
 }
 
-/* 外层：大范围流金空气光晕，使圣光自然漫散进殿堂/石窟环境光中 */
+/* 外层：大范围流金空气光晕，同样中央透空，让圣像面部保持清晰 */
 .sanctuary-bow-afterglow::after {
   inset: -26%;
   filter: blur(var(--halo-blur));
   background:
     radial-gradient(ellipse closest-side at 50% 50%,
-      var(--halo-mid) 0%,
-      var(--halo-outer) 48%,
-      transparent 86%);
+      transparent 0 40%,
+      var(--halo-mid) 60%,
+      var(--halo-outer) 74%,
+      transparent 94%);
 }
 
 .sanctuary-bow-afterglow.is-visible {
