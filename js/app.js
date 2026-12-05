@@ -1892,39 +1892,73 @@ class GuanyinWorldApp {
 
   _playSanctuaryBowLight(tier) {
     const effects = document.getElementById('sanctuaryBowEffects');
-    const [light, glints, afterglow] = effects.children;
-    const lightStyle = getComputedStyle(light);
+    if (!effects) return;
+    const aura = effects.querySelector('.sanctuary-bow-aura');
+    const bloom = effects.querySelector('.sanctuary-bow-bloom');
+    const glints = effects.querySelector('.sanctuary-bow-glints');
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const opening = {
-      opacity: Number(lightStyle.opacity),
-      transform: reducedMotion ? 'none' : lightStyle.transform,
-    };
-    this._sanctuaryBowLight?.cancel();
-    afterglow.classList.remove('is-visible');
+    this._sanctuaryBowLight?.forEach?.((a) => a.cancel());
+    this._sanctuaryBowLight?.cancel?.();
+    glints.classList.remove('is-raining');
     glints.replaceChildren();
 
-    const [intensity, reach, duration, fleckCount] = [
-      [0.34, 0.86, 2900, 4],
-      [0.46, 1.02, 3850, 15],
-      [0.50, 1.12, 5600, SANCTUARY_GOLD_FLECKS.length],
-    ][tier - 1];
-    const scale = (value) => reducedMotion ? 'none' : `scale(${value})`;
-    this._sanctuaryBowLight = light.animate([
-      { ...opening, easing: 'ease-out' },
-      { opacity: intensity, transform: scale(reach * 0.93), offset: 0.26, easing: 'ease-in-out' },
-      { opacity: intensity * 0.91, transform: scale(reach), offset: tier === 3 ? 0.60 : 0.41, easing: 'ease-in-out' },
-      { opacity: 0, transform: scale(reach * 1.07) },
-    ], { duration });
-
-    if (tier === 3) {
-      void afterglow.offsetWidth;
-      afterglow.classList.add('is-visible');
-      glints.classList.add('is-raining');
-      this._rainSanctuaryGold(glints, reducedMotion);
-      return;
+    // 佛光取自造像本身的图像：把当前殿堂原图提亮后叠回原位，
+    // 光只从鎏金本身透出来，没有额外的光片、光斑、光圈。
+    const backdrop = effects.parentElement;
+    if (aura && backdrop) {
+      const bcs = getComputedStyle(backdrop);
+      [aura, bloom].forEach((layer) => {
+        if (!layer) return;
+        layer.style.backgroundImage = bcs.backgroundImage;
+        layer.style.backgroundSize = bcs.backgroundSize;
+        layer.style.backgroundPosition = bcs.backgroundPosition;
+      });
     }
 
-    glints.classList.remove('is-raining');
+    const [peak, duration, fleckCount] = [
+      [0.30, 2400, 4],
+      [0.40, 2900, 15],
+      [0.52, 7200, SANCTUARY_GOLD_FLECKS.length],
+    ][tier - 1];
+    const breathe = (value) => reducedMotion ? 'none' : `scale(${value})`;
+
+    this._sanctuaryBowLight = [];
+    if (aura) {
+      this._sanctuaryBowLight.push(aura.animate(reducedMotion ? [
+        { opacity: 0, easing: 'ease-out' },
+        { opacity: peak * 0.82, offset: 0.32 },
+        { opacity: 0 },
+      ] : tier === 3 ? [
+        // 三拜圆满：光自莲座升起、漫过全身，久久不散
+        { opacity: 0, transform: breathe(1.0), easing: 'cubic-bezier(0.22, 0.61, 0.24, 1)' },
+        { opacity: peak * 0.62, offset: 0.12, transform: breathe(1.006) },
+        { opacity: peak, offset: 0.3, transform: breathe(1.012), easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+        { opacity: peak * 0.86, offset: 0.52, transform: breathe(1.016) },
+        { opacity: peak * 0.46, offset: 0.74, transform: breathe(1.02) },
+        { opacity: 0, transform: breathe(1.024) },
+      ] : [
+        { opacity: 0, transform: breathe(1.0), easing: 'cubic-bezier(0.22, 0.61, 0.24, 1)' },
+        { opacity: peak * 0.55, offset: 0.16, transform: breathe(1.004) },
+        { opacity: peak, offset: 0.42, transform: breathe(1.01), easing: 'cubic-bezier(0.32, 0, 0.24, 1)' },
+        { opacity: peak * 0.7, offset: 0.66 },
+        { opacity: 0, transform: breathe(1.016) },
+      ], { duration }));
+    }
+    if (bloom) {
+      this._sanctuaryBowLight.push(bloom.animate([
+        { opacity: 0, transform: breathe(1.0), easing: 'cubic-bezier(0.25, 0.6, 0.25, 1)' },
+        { opacity: peak * 0.34, offset: 0.18, transform: breathe(1.004) },
+        { opacity: peak * 0.62, offset: 0.4, transform: breathe(1.01), easing: 'cubic-bezier(0.32, 0, 0.24, 1)' },
+        { opacity: peak * 0.44, offset: 0.62 },
+        { opacity: 0, transform: breathe(1.03) },
+      ], { duration, fill: 'backwards' }));
+    }
+
+    if (tier === 3) {
+      glints.classList.add('is-raining');
+      this._diffuseSanctuaryGold(glints, reducedMotion);
+      return;
+    }
 
     SANCTUARY_GOLD_FLECKS.slice(0, fleckCount).forEach(([x, y, size, angle], index) => {
       const fleck = document.createElement('span');
@@ -1947,53 +1981,217 @@ class GuanyinWorldApp {
   }
 
   /**
+   * 光斑：把光打散成一片片不规则的亮斑，落在鎏金佛身与背光上，
+   * 各自以不同节奏明灭——没有圈、没有轮廓，只有"光在皮肤上跳"。
+   * 佛脸始终保持干净：落在面部保留区内的光斑直接丢弃。
+   */
+  _paintSanctuaryLightSpots(effects, tier, reducedMotion) {
+    const layer = effects.querySelector('.sanctuary-bow-spots');
+    if (!layer) return;
+    layer.replaceChildren();
+
+    const cs = getComputedStyle(effects);
+    const num = (name, fallback) => {
+      const raw = parseFloat(cs.getPropertyValue(name));
+      return Number.isFinite(raw) ? raw : fallback;
+    };
+    const lx = num('--light-x', 50);
+    const ly = num('--light-y', 28);
+    const fx = num('--face-x', 50);
+    const fy = num('--face-y', 34);
+    const frx = num('--face-rx', 9);
+    const fry = num('--face-ry', 6);
+
+    const count = [8, 13, 20][tier - 1];
+    let seed = 9071987 + tier * 131;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const blobPart = () => (34 + rnd() * 36).toFixed(0);
+
+    let placed = 0;
+    let guard = 0;
+    while (placed < count && guard < count * 14) {
+      guard += 1;
+      // 主要落在佛身（胸腹、双肩、膝上与莲座），少数贴在背光边缘，避开地面与天花
+      const bandTop = num('--spot-top', ly + 4);
+      const bandBottom = num('--spot-bottom', ly + 31);
+      const spread = num('--spot-spread', 38);
+      const halos = num('--spot-halo', 1) > 0;
+      const onBody = !halos || rnd() < 0.66;
+      const x = lx + (rnd() - 0.5) * (onBody ? spread : spread + 8);
+      const y = onBody
+        ? bandTop + rnd() * Math.max(4, bandBottom - bandTop)
+        : ly - 7 + rnd() * 13;
+      if (x < 12 || x > 88 || y < 8 || y > 86) continue;
+      const nx = (x - fx) / frx;
+      const ny = (y - fy) / fry;
+      if (nx * nx + ny * ny < 1) continue;
+      // 连头顶宝冠一起留白，避免光斑落在额头上
+      const hx = (x - fx) / (frx * 1.35);
+      const hy = (y - (fy - 3)) / (fry * 1.75);
+      if (hx * hx + hy * hy < 1) continue;
+      placed += 1;
+
+      const size = 11 + rnd() * 24;
+      const spot = document.createElement('span');
+      spot.className = 'sanctuary-bow-spot';
+      spot.style.left = `${x.toFixed(2)}%`;
+      spot.style.top = `${y.toFixed(2)}%`;
+      spot.style.setProperty('--spot-size', `${size.toFixed(1)}px`);
+      spot.style.setProperty('--spot-ratio', (1.05 + rnd() * 0.9).toFixed(2));
+      spot.style.setProperty('--blob', `${blobPart()}% ${blobPart()}% ${blobPart()}% ${blobPart()}% / ${blobPart()}% ${blobPart()}% ${blobPart()}% ${blobPart()}%`);
+      layer.append(spot);
+
+      const peak = 0.55 + rnd() * 0.4;
+      if (reducedMotion) {
+        spot.animate([{ opacity: 0 }, { opacity: peak * 0.6 }, { opacity: 0 }],
+          { delay: rnd() * 900, duration: 2200, fill: 'both' });
+        continue;
+      }
+      const spin = (rnd() - 0.5) * 10;
+      spot.animate([
+        { opacity: 0, transform: `translate(-50%, -50%) scale(0.82) rotate(0deg)` },
+        { opacity: peak, offset: 0.22, transform: `translate(-50%, -50%) scale(1.02) rotate(${spin / 2}deg)`, easing: 'ease-out' },
+        { opacity: peak * 0.16, offset: 0.5 },
+        { opacity: peak * 0.86, offset: 0.72, transform: `translate(-50%, -50%) scale(1.06) rotate(${spin}deg)` },
+        { opacity: 0, transform: `translate(-50%, -50%) scale(0.94) rotate(${spin * 1.4}deg)` },
+      ], {
+        delay: rnd() * 420 + (placed % 4) * 60,
+        duration: 780 + rnd() * 760,
+        iterations: [2, 3, 4][tier - 1],
+        fill: 'both',
+      });
+    }
+  }
+
+  /**
+   * 闪烁光环：沿圣像头光/背光排一圈金星，各自以不同节奏明灭，
+   * 三次朝拜越多越密，形成"光在闪"而不是"雾在罩"。
+   */
+  _sparkSanctuaryHalo(effects, tier, reducedMotion) {
+    const layer = effects.querySelector('.sanctuary-bow-sparks');
+    if (!layer) return;
+    layer.replaceChildren();
+
+    const rect = effects.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const cs = getComputedStyle(effects);
+    const pct = (name, fallback) => {
+      const raw = parseFloat(cs.getPropertyValue(name));
+      return Number.isFinite(raw) ? raw : fallback;
+    };
+    const cx = (pct('--light-x', 50) / 100) * rect.width;
+    const cy = (pct('--light-y', 28) / 100) * rect.height;
+    const rx = (pct('--spark-rx', 21) / 100) * rect.width;
+    const ry = (pct('--spark-ry', 14) / 100) * rect.height;
+
+    const count = [12, 20, 30][tier - 1];
+    const flashes = [3, 4, 6][tier - 1];
+
+    for (let i = 0; i < count; i += 1) {
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.2;
+      const radial = 0.9 + Math.random() * 0.22;
+      const x = cx + Math.cos(angle) * rx * radial;
+      const y = cy + Math.sin(angle) * ry * radial;
+      const size = 2.2 + Math.random() * (tier === 3 ? 4.4 : 2.8);
+
+      const spark = document.createElement('span');
+      spark.className = 'sanctuary-bow-spark';
+      spark.style.left = `${x}px`;
+      spark.style.top = `${y}px`;
+      spark.style.marginLeft = `${-size / 2}px`;
+      spark.style.marginTop = `${-size / 2}px`;
+      spark.style.setProperty('--spark-size', `${size}px`);
+      layer.append(spark);
+
+      if (reducedMotion) {
+        spark.animate([{ opacity: 0 }, { opacity: 0.65 }, { opacity: 0 }],
+          { delay: 200 + Math.random() * 900, duration: 1600, fill: 'both' });
+        continue;
+      }
+
+      spark.animate([
+        { opacity: 0, transform: 'scale(0.35)' },
+        { opacity: 1, offset: 0.34, transform: 'scale(1)' },
+        { opacity: 0.06, offset: 0.62, transform: 'scale(0.7)' },
+        { opacity: 0.92, offset: 0.84, transform: 'scale(1.1)' },
+        { opacity: 0, transform: 'scale(0.45)' },
+      ], {
+        delay: Math.random() * 900 + (i % 5) * 55,
+        duration: 620 + Math.random() * 520,
+        iterations: flashes,
+        fill: 'both',
+      });
+    }
+  }
+
+  /**
    * 第三拜圆满洒金：金屑从佛前上方错落飘落、微微旋身，落向供台前的地面，
    * 分三波连续洒下，形成真实的"金屑散落"层次，而不是原地明灭。
    */
-  _rainSanctuaryGold(glints, reducedMotion) {
-    const flecks = SANCTUARY_GOLD_FLECKS;
-    const stageH = glints.getBoundingClientRect().height || 320;
-    const waves = [
-      { ratio: 1, base: 0 },
-      { ratio: 2, base: 620 },
-      { ratio: 3, base: 1250 },
-    ];
+  _diffuseSanctuaryGold(glints, reducedMotion) {
+    // 第三次叩拜：金屑沿造像轮廓散开——不是从某一点喷出，
+    // 而是从佛身四周浮起、向外飘散并缓缓落下。
+    const rect = glints.getBoundingClientRect();
+    const stageW = rect.width || 340;
+    const stageH = rect.height || 420;
+    const cs = getComputedStyle(glints.parentElement);
+    const pct = (name, fallback) => {
+      const raw = parseFloat(cs.getPropertyValue(name));
+      return Number.isFinite(raw) ? raw : fallback;
+    };
+    const ax = pct('--aura-x', 50);
+    const ay = pct('--aura-y', 36);
+    const arx = pct('--aura-rx', 26);
+    const ary = pct('--aura-ry', 24);
 
-    waves.forEach((wave, waveIdx) => {
-      flecks.forEach(([x, y, size, angle], index) => {
-        if (waveIdx === 1 && index % 2 === 1) return;
-        if (waveIdx === 2 && index % 3 !== 0) return;
+    // 光屑层的坐标系（.is-raining：left 50%、width 92%、top 10%、height 68%）
+    const toStageX = (x) => ((x - 4) / 92) * 100;
+    const toStageY = (y) => ((y - 10) / 68) * 100;
 
-        const fleck = document.createElement('span');
-        fleck.className = 'sanctuary-bow-fleck';
-        fleck.style.left = `${Math.min(97, Math.max(3, x + (Math.random() - 0.5) * 7))}%`;
-        fleck.style.top = `${Math.min(24, Math.max(1, y * 0.28))}%`;
-        fleck.style.setProperty('--fleck-size', `${size * 0.92}px`);
-        fleck.style.setProperty('--fleck-angle', `${angle}deg`);
-        glints.append(fleck);
+    const total = 58;
+    for (let i = 0; i < total; i += 1) {
+      const angle = (i / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+      const ring = 0.86 + Math.random() * 0.26;
+      const startX = ax + Math.cos(angle) * arx * ring * (0.82 + Math.random() * 0.3);
+      const startY = ay + Math.sin(angle) * ary * ring * (0.86 + Math.random() * 0.26);
+      const reach = Math.max(stageW, stageH) * (0.1 + Math.random() * 0.3);
+      const dx = Math.cos(angle) * reach;
+      const dy = Math.sin(angle) * reach * 0.66 + reach * 0.34;
+      const size = 2.2 + Math.random() * 3.6;
+      const spin = (Math.random() - 0.5) * 220;
 
-        const delay = reducedMotion ? wave.base : wave.base + (index % 13) * 62 + Math.random() * 120;
-        const fall = stageH * (0.5 + Math.random() * 0.42);
-        const drift = (x < 50 ? -1 : 1) * (6 + Math.random() * 16);
-        const dur = 2300 + Math.random() * 1100;
+      const fleck = document.createElement('span');
+      fleck.className = 'sanctuary-bow-fleck';
+      fleck.style.left = `${toStageX(startX).toFixed(2)}%`;
+      fleck.style.top = `${toStageY(startY).toFixed(2)}%`;
+      fleck.style.setProperty('--fleck-size', `${size.toFixed(1)}px`);
+      fleck.style.setProperty('--fleck-angle', '0deg');
+      glints.append(fleck);
 
-        if (reducedMotion) {
-          fleck.animate([
-            { opacity: 0 },
-            { opacity: 0.85, offset: 0.3 },
-            { opacity: 0 },
-          ], { delay, duration: 1800, fill: 'both' });
-          return;
-        }
+      const delay = 60 + (i % 9) * 120 + Math.random() * 420;
+      const dur = 3200 + Math.random() * 1400;
 
+      if (reducedMotion) {
         fleck.animate([
-          { opacity: 0, transform: `translate3d(0, ${-12 - Math.random() * 18}px, 0) rotate(${angle}deg)`, easing: 'ease-out' },
-          { opacity: 0.95, offset: 0.14, easing: 'linear' },
-          { opacity: 0.88, offset: 0.66, easing: 'linear' },
-          { opacity: 0, transform: `translate3d(${drift}px, ${fall}px, 0) rotate(${angle + 96 + (index % 5) * 12}deg)` },
-        ], { delay, duration: dur, fill: 'both' });
-      });
-    });
+          { opacity: 0 },
+          { opacity: 0.5, offset: 0.3 },
+          { opacity: 0 },
+        ], { delay: delay * 0.6, duration: 2000, fill: 'both' });
+        continue;
+      }
+
+      fleck.animate([
+        { opacity: 0, transform: 'translate3d(0, 0, 0) scale(0.6) rotate(0deg)', easing: 'cubic-bezier(0.2, 0.6, 0.3, 1)' },
+        { opacity: 0.52, offset: 0.12, transform: 'translate3d(0, 0, 0) scale(1)' },
+        { opacity: 0.44, offset: 0.5, easing: 'cubic-bezier(0.25, 0.46, 0.32, 0.96)' },
+        { opacity: 0.26, offset: 0.78 },
+        { opacity: 0, transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.9) rotate(${spin.toFixed(0)}deg)` },
+      ], { delay, duration: dur, fill: 'both' });
+    }
   }
 
   _completeOneBow() {
