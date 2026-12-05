@@ -1904,9 +1904,9 @@ class GuanyinWorldApp {
     glints.replaceChildren();
 
     const [intensity, reach, duration, fleckCount] = [
-      [0.48, 0.88, 2900, 4],
-      [0.78, 1.13, 3850, 15],
-      [1, 1.43, 5600, SANCTUARY_GOLD_FLECKS.length],
+      [0.34, 0.86, 2900, 4],
+      [0.46, 1.02, 3850, 15],
+      [0.50, 1.12, 5600, SANCTUARY_GOLD_FLECKS.length],
     ][tier - 1];
     const scale = (value) => reducedMotion ? 'none' : `scale(${value})`;
     this._sanctuaryBowLight = light.animate([
@@ -1919,7 +1919,12 @@ class GuanyinWorldApp {
     if (tier === 3) {
       void afterglow.offsetWidth;
       afterglow.classList.add('is-visible');
+      glints.classList.add('is-raining');
+      this._rainSanctuaryGold(glints, reducedMotion);
+      return;
     }
+
+    glints.classList.remove('is-raining');
 
     SANCTUARY_GOLD_FLECKS.slice(0, fleckCount).forEach(([x, y, size, angle], index) => {
       const fleck = document.createElement('span');
@@ -1937,7 +1942,57 @@ class GuanyinWorldApp {
         { opacity: 0.88 + (index % 3) * 0.06, offset: 0.18 + (index % 4) * 0.06, easing: 'ease-in-out' },
         { opacity: 0.67, offset: 0.72, easing: 'ease-in-out' },
         { opacity: 0, transform: reducedMotion ? 'none' : `translate(${drift}px, 5px)` },
-      ], { delay, duration: (duration - delay) * (tier === 3 ? 0.76 : 0.93) });
+      ], { delay, duration: (duration - delay) * 0.93 });
+    });
+  }
+
+  /**
+   * 第三拜圆满洒金：金屑从佛前上方错落飘落、微微旋身，落向供台前的地面，
+   * 分三波连续洒下，形成真实的"金屑散落"层次，而不是原地明灭。
+   */
+  _rainSanctuaryGold(glints, reducedMotion) {
+    const flecks = SANCTUARY_GOLD_FLECKS;
+    const stageH = glints.getBoundingClientRect().height || 320;
+    const waves = [
+      { ratio: 1, base: 0 },
+      { ratio: 2, base: 620 },
+      { ratio: 3, base: 1250 },
+    ];
+
+    waves.forEach((wave, waveIdx) => {
+      flecks.forEach(([x, y, size, angle], index) => {
+        if (waveIdx === 1 && index % 2 === 1) return;
+        if (waveIdx === 2 && index % 3 !== 0) return;
+
+        const fleck = document.createElement('span');
+        fleck.className = 'sanctuary-bow-fleck';
+        fleck.style.left = `${Math.min(97, Math.max(3, x + (Math.random() - 0.5) * 7))}%`;
+        fleck.style.top = `${Math.min(24, Math.max(1, y * 0.28))}%`;
+        fleck.style.setProperty('--fleck-size', `${size * 0.92}px`);
+        fleck.style.setProperty('--fleck-angle', `${angle}deg`);
+        glints.append(fleck);
+
+        const delay = reducedMotion ? wave.base : wave.base + (index % 13) * 62 + Math.random() * 120;
+        const fall = stageH * (0.5 + Math.random() * 0.42);
+        const drift = (x < 50 ? -1 : 1) * (6 + Math.random() * 16);
+        const dur = 2300 + Math.random() * 1100;
+
+        if (reducedMotion) {
+          fleck.animate([
+            { opacity: 0 },
+            { opacity: 0.85, offset: 0.3 },
+            { opacity: 0 },
+          ], { delay, duration: 1800, fill: 'both' });
+          return;
+        }
+
+        fleck.animate([
+          { opacity: 0, transform: `translate3d(0, ${-12 - Math.random() * 18}px, 0) rotate(${angle}deg)`, easing: 'ease-out' },
+          { opacity: 0.95, offset: 0.14, easing: 'linear' },
+          { opacity: 0.88, offset: 0.66, easing: 'linear' },
+          { opacity: 0, transform: `translate3d(${drift}px, ${fall}px, 0) rotate(${angle + 96 + (index % 5) * 12}deg)` },
+        ], { delay, duration: dur, fill: 'both' });
+      });
     });
   }
 
