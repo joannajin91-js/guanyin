@@ -1189,29 +1189,133 @@ class ZenAudioEngine {
     });
   }
 
-  /** 佛珠拨动温润木质轻响（母珠圆满时略沉稳） */
-  playBeadClick(isGuru = false) {
+  /** 缓存一段带衰减的短白噪声，用于撞击瞬态（木珠、竹签、取签都复用） */
+  _getNoiseBuffer(ctx) {
+    if (this._noiseBuf && this._noiseBuf.sampleRate === ctx.sampleRate) return this._noiseBuf;
+    const len = Math.floor(ctx.sampleRate * 0.09);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.4);
+    }
+    this._noiseBuf = buf;
+    return buf;
+  }
+
+  /**
+   * 佛珠拨动：真实念珠相碰是「极短的空气噪点 + 木体短促共鸣 + 极轻的皮革摩擦尾巴」，
+   * 不是持续的电子音。三种材质按密度与硬度分档：沉香闷、菩提脆而亮、檀香居中带油润。
+   */
+  playBeadClick(isGuru = false, materialId = 'agarwood') {
     const ctx = this._ensureContext();
     if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    const base = isGuru ? 420 : (540 + Math.random() * 70);
-    osc.frequency.setValueAtTime(base, now);
-    osc.frequency.exponentialRampToValueAtTime(base * 0.45, now + 0.032);
-    filter.type = 'bandpass';
-    filter.frequency.value = isGuru ? 760 : 1080;
-    filter.Q.value = 3.2;
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(isGuru ? 0.16 : 0.095, now + 0.003);
-    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.042);
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.effectsBus);
-    osc.start(now);
-    osc.stop(now + 0.048);
+    const now = ctx.currentTime + 0.001;
+
+    const profiles = {
+      agarwood: { partials: [618, 1042, 1735], decay: [0.062, 0.036, 0.021], level: [0.105, 0.05, 0.024], tick: 2050, tickLevel: 0.075, body: 172, bodyLevel: 0.075, friction: 0.012 },
+      bodhi: { partials: [1186, 1830, 2870], decay: [0.086, 0.048, 0.027], level: [0.082, 0.046, 0.024], tick: 3300, tickLevel: 0.062, body: 336, bodyLevel: 0.04, friction: 0.02 },
+      sandalwood: { partials: [842, 1372, 2210], decay: [0.072, 0.042, 0.024], level: [0.095, 0.048, 0.023], tick: 2560, tickLevel: 0.07, body: 238, bodyLevel: 0.058, friction: 0.016 },
+    };
+    const p = profiles[materialId] || profiles.agarwood;
+    const pitch = (isGuru ? 0.74 : 1) * (0.965 + Math.random() * 0.07);
+    const gainScale = isGuru ? 1.35 : 1;
+
+    // 输出总成：轻微声像偏移，避免每一声都从正中央发出
+    const out = ctx.createGain();
+    out.gain.value = gainScale;
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (pan) {
+      pan.pan.value = (Math.random() - 0.5) * 0.22;
+      out.connect(pan).connect(this.effectsBus);
+    } else {
+      out.connect(this.effectsBus);
+    }
+
+    // 1) 撞击瞬态：短噪点过高通 + 带通，控制在 20ms 内
+    const noise = ctx.createBufferSource();
+    noise.buffer = this._getNoiseBuffer(ctx);
+    const noiseBp = ctx.createBiquadFilter();
+    noiseBp.type = 'bandpass';
+    noiseBp.frequency.value = p.tick * pitch;
+    noiseBp.Q.value = 1.15;
+    const noiseHp = ctx.createBiquadFilter();
+    noiseHp.type = 'highpass';
+    noiseHp.frequency.value = 480;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.0006, now);
+    noiseGain.gain.linearRampToValueAtTime(p.tickLevel, now + 0.0016);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0003, now + 0.024);
+    noise.connect(noiseBp).connect(noiseHp).connect(noiseGain).connect(out);
+    noise.start(now);
+    noise.stop(now + 0.03);
+
+    // 2) 木体/石体共鸣：三条非整数倍分音，各自指数衰减
+    p.partials.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      const f = freq * pitch * (1 + (Math.random() - 0.5) * 0.02);
+      const decay = p.decay[i] * (isGuru ? 1.7 : 1) * (0.92 + Math.random() * 0.16);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.94, now + decay);
+      g.gain.setValueAtTime(0.0005, now);
+      g.gain.linearRampToValueAtTime(p.level[i] * (0.85 + Math.random() * 0.3), now + 0.0032);
+      g.gain.exponentialRampToValueAtTime(0.00025, now + decay);
+      osc.connect(g).connect(out);
+      osc.start(now);
+      osc.stop(now + decay + 0.01);
+    });
+
+    // 3) 低频实体感：一点点胸腔闷响，让珠子「有重量」
+    const body = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(p.body * pitch, now);
+    body.frequency.exponentialRampToValueAtTime(p.body * pitch * 0.72, now + 0.05);
+    bodyGain.gain.setValueAtTime(0.0006, now);
+    bodyGain.gain.linearRampToValueAtTime(p.bodyLevel * (isGuru ? 1.4 : 1), now + 0.005);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0003, now + 0.075);
+    body.connect(bodyGain).connect(out);
+    body.start(now);
+    body.stop(now + 0.08);
+
+    // 4) 指腹/绳线摩擦尾音：极轻的高频噪声，模拟拨过一颗珠的那一下
+    const rub = ctx.createBufferSource();
+    rub.buffer = this._getNoiseBuffer(ctx);
+    const rubBp = ctx.createBiquadFilter();
+    rubBp.type = 'bandpass';
+    rubBp.frequency.value = 5200;
+    rubBp.Q.value = 0.8;
+    const rubGain = ctx.createGain();
+    const rubAt = now + 0.012;
+    rubGain.gain.setValueAtTime(0.0004, rubAt);
+    rubGain.gain.linearRampToValueAtTime(p.friction, rubAt + 0.008);
+    rubGain.gain.exponentialRampToValueAtTime(0.0002, rubAt + 0.05);
+    rub.connect(rubBp).connect(rubGain).connect(out);
+    rub.start(rubAt);
+    rub.stop(rubAt + 0.055);
+
+    // 5) 母珠圆满：补一声更沉的回响，像珠子落回串上
+    if (isGuru) {
+      setTimeout(() => {
+        const c2 = this._ensureContext();
+        if (!c2) return;
+        const t2 = c2.currentTime + 0.001;
+        [0.78, 1.03].forEach((mul, i) => {
+          const o = c2.createOscillator();
+          const g = c2.createGain();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(p.partials[0] * mul, t2);
+          g.gain.setValueAtTime(0.0004, t2);
+          g.gain.linearRampToValueAtTime((i ? 0.05 : 0.075), t2 + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0002, t2 + 0.16);
+          o.connect(g).connect(this.effectsBus);
+          o.start(t2);
+          o.stop(t2 + 0.17);
+        });
+      }, 62);
+    }
   }
 }
 

@@ -27,9 +27,39 @@ export const DAILY_PRACTICE_SESSIONS = {
 };
 
 export const MALA_MATERIALS = [
-  { id: 'agarwood', name: '海南沉香', desc: '沉静温润', beadBg: 'radial-gradient(circle at 34% 30%, #7d5b3b, #442d1a 62%, #23150b 100%)', guruBg: 'radial-gradient(circle at 34% 30%, #d8ae64, #8c5e24 66%, #4a2f0e 100%)' },
-  { id: 'bodhi', name: '白玉菩提', desc: '清朗素净', beadBg: 'radial-gradient(circle at 34% 30%, #f4ead6, #cbb894 62%, #8e7a58 100%)', guruBg: 'radial-gradient(circle at 34% 30%, #c8523d, #8d291c 68%, #54140d 100%)' },
-  { id: 'sandalwood', name: '老山檀香', desc: '醇厚暖木', beadBg: 'radial-gradient(circle at 34% 30%, #b17a45, #734620 64%, #3c220e 100%)', guruBg: 'radial-gradient(circle at 34% 30%, #e4be73, #9e6d28 66%, #563711 100%)' },
+  {
+    id: 'agarwood',
+    name: '海南沉香',
+    desc: '沉静温润',
+    grain: 'wood',
+    scene: {
+      light: '#a97f4e', mid: '#5c3f22', dark: '#241608', rim: '#c79a5c',
+      grainA: 'rgba(24, 13, 5, 0.42)', grainB: 'rgba(196, 154, 98, 0.14)',
+      sheen: 0.30, rough: 0.55, cord: '#6a5232', tassel: '#c7a662', knot: '#8d6a34',
+    },
+  },
+  {
+    id: 'bodhi',
+    name: '白玉菩提',
+    desc: '清朗素净',
+    grain: 'stone',
+    scene: {
+      light: '#fbf4e4', mid: '#ddcdab', dark: '#9c8560', rim: '#fff6e2',
+      grainA: 'rgba(120, 98, 66, 0.20)', grainB: 'rgba(255, 250, 234, 0.22)',
+      sheen: 0.55, rough: 0.24, cord: '#7d5c3a', tassel: '#a5341f', knot: '#8f2b18',
+    },
+  },
+  {
+    id: 'sandalwood',
+    name: '老山檀香',
+    desc: '醇厚暖木',
+    grain: 'wood',
+    scene: {
+      light: '#c68a4f', mid: '#7a4a22', dark: '#331d0b', rim: '#e0b070',
+      grainA: 'rgba(38, 20, 7, 0.36)', grainB: 'rgba(226, 176, 110, 0.16)',
+      sheen: 0.40, rough: 0.42, cord: '#6f4f2c', tassel: '#d9b168', knot: '#95692f',
+    },
+  },
 ];
 
 export const MALA_MANTRAS = [

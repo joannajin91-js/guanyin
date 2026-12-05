@@ -31,7 +31,7 @@ import {
   GUQIN_SCORES,
   annotateSutraPinyin,
   getChapterVernacular,
-} from './phase2-data.js?v=1';
+} from './phase2-data.js?v=3';
 import { buildChantTiming, placeChantAnchor } from './chant-timing.js?v=1';
 import { buildSutraIndex, searchSutra, splitSutraParagraph, sutraSnippet } from './sutra-search.js?v=1';
 import {
@@ -42,7 +42,7 @@ import {
   getSealText,
   vibrate,
 } from './store.js?v=3';
-import { zenAudio } from './audio.js?v=32';
+import { zenAudio } from './audio.js?v=34';
 import {
   MistAndBellCanvas,
   ObsidianLotusCanvas,
@@ -4017,7 +4017,7 @@ class GuanyinWorldApp {
         materialRow.querySelectorAll('.mala-material-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         this._renderMalaUI();
-        zenAudio.playBeadClick(false);
+        zenAudio.playBeadClick(false, this.malaMaterialId);
       });
       materialRow.appendChild(btn);
     });
@@ -4053,18 +4053,24 @@ class GuanyinWorldApp {
       this._openDedicationModal('108颗佛珠念佛静修');
     });
 
+    window.addEventListener('resize', () => {
+      if (document.getElementById('malaModal')?.classList.contains('open')) this._paintMalaScene(0);
+    });
+
     this._renderMalaUI();
   }
 
   _openMalaModal() {
     this._renderMalaUI();
     this._openModal('malaModal');
-    setTimeout(() => document.getElementById('malaStage')?.focus({ preventScroll: true }), 80);
+    setTimeout(() => {
+      document.getElementById('malaStage')?.focus({ preventScroll: true });
+      this._paintMalaScene(0);
+    }, 90);
   }
 
   _advanceMalaBead() {
     const stage = document.getElementById('malaStage');
-    const viewport = document.getElementById('malaBeadsViewport');
     if (this.malaRoundCount >= 108) {
       this.malaRoundCount = 0;
       stage?.classList.remove('round-complete');
@@ -4076,13 +4082,13 @@ class GuanyinWorldApp {
     if (isRoundDone) {
       this.state.stats.malaRounds = (this.state.stats.malaRounds || 0) + 1;
       this._markDailyTask('mala');
-      zenAudio.playBeadClick(true);
+      zenAudio.playBeadClick(true, this.malaMaterialId);
       setTimeout(() => zenAudio.playSingingBowl(256, 4.8), 120);
       vibrate([30, 50, 30]);
       stage?.classList.add('round-complete');
       this.showToast('善哉！108 颗佛珠圆满一圈，可合十功德回向');
     } else {
-      zenAudio.playBeadClick(false);
+      zenAudio.playBeadClick(false, this.malaMaterialId);
       vibrate(8);
       if (this.malaRoundCount >= 9) {
         this._markDailyTask('mala');
@@ -4091,13 +4097,342 @@ class GuanyinWorldApp {
 
     saveState(this.state);
     this._renderMalaUI();
+    this._animateMalaAdvance();
+  }
 
-    if (viewport) {
-      viewport.classList.remove('advancing');
-      void viewport.offsetWidth;
-      viewport.classList.add('advancing');
-      setTimeout(() => viewport.classList.remove('advancing'), 150);
+  // ---------- 108 颗佛珠：写实笔触绘制（木纹 / 石纹 / 穿绳 / 三通 / 流苏） ----------
+  _malaPalette() {
+    const mat = MALA_MATERIALS.find((m) => m.id === this.malaMaterialId) || MALA_MATERIALS[0];
+    return mat.scene || MALA_MATERIALS[0].scene;
+  }
+
+  _seedRandom(seed) {
+    let s = (seed * 9301 + 49297) % 233280;
+    return () => {
+      s = (s * 9301 + 49297) % 233280;
+      return s / 233280;
+    };
+  }
+
+  _paintMalaBead(ctx, x, y, r, pal, seed, { active = false, guru = false } = {}) {
+    const rnd = this._seedRandom(seed + (guru ? 977 : 0));
+    const lx = x - r * 0.34;
+    const ly = y - r * 0.4;
+
+    // 落影
+    ctx.save();
+    ctx.translate(x, y + r * 0.94);
+    ctx.scale(1, 0.32);
+    const sh = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 1.05);
+    sh.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+    sh.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = sh;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 球体主光
+    const body = ctx.createRadialGradient(lx, ly, r * 0.06, x, y, r * 1.16);
+    body.addColorStop(0, pal.light);
+    body.addColorStop(0.36, pal.mid);
+    body.addColorStop(0.78, pal.dark);
+    body.addColorStop(1, pal.grain === 'stone' ? pal.dark : '#0b0805');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 纹理（裁进球体，每颗按自身角度旋转，避免整串年轮平行）
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.995, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.translate(x, y);
+    ctx.rotate(((rnd() - 0.5) * 1.15) + (seed % 7) * 0.03);
+    ctx.translate(-x, -y);
+
+    if (pal.grain === 'stone') {
+      // 石/玉：极淡的云絮 + 细石脉，不能出现脏灰斑
+      ctx.globalAlpha = 0.5;
+      for (let i = 0; i < 22; i++) {
+        const px = x + (rnd() - 0.5) * r * 1.85;
+        const py = y + (rnd() - 0.5) * r * 1.85;
+        const pr = r * (0.12 + rnd() * 0.22);
+        const blot = ctx.createRadialGradient(px, py, 0, px, py, pr);
+        blot.addColorStop(0, rnd() > 0.55 ? pal.grainA : pal.grainB);
+        blot.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = blot;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < 7; i++) {
+        const sy = y + (rnd() - 0.5) * r * 1.7;
+        const amp = r * (0.05 + rnd() * 0.1);
+        ctx.strokeStyle = pal.grainB;
+        ctx.globalAlpha = 0.14 + rnd() * 0.16;
+        ctx.lineWidth = 0.5 + rnd() * 0.5;
+        ctx.beginPath();
+        for (let t = -1; t <= 1; t += 0.08) {
+          const px = x + t * r * 1.02;
+          const py = sy + Math.sin(t * 4.2 + i) * amp;
+          if (t === -1) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      // 木纹：细密年轮 + 两三道宽色带 + 棕眼
+      const rings = 18 + Math.floor(rnd() * 8);
+      for (let i = 0; i < rings; i++) {
+        const off = (i / rings - 0.5) * r * 1.85;
+        const wobble = (rnd() - 0.5) * r * 0.34;
+        ctx.strokeStyle = i % 5 === 0 ? pal.grainB : pal.grainA;
+        ctx.globalAlpha = 0.16 + rnd() * 0.22;
+        ctx.lineWidth = 0.4 + rnd() * 0.55;
+        ctx.beginPath();
+        for (let t = -1; t <= 1; t += 0.1) {
+          const px = x + t * r * 1.05;
+          const py = y + off + Math.sin(t * 3.1 + rnd() * 0.16) * r * 0.1 + wobble * Math.abs(t * t);
+          if (t === -1) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < 34; i++) {
+        const px = x + (rnd() - 0.5) * r * 1.9;
+        const py = y + (rnd() - 0.5) * r * 1.9;
+        ctx.fillStyle = rnd() > 0.5 ? 'rgba(20, 10, 4, 0.18)' : 'rgba(255, 232, 190, 0.1)';
+        ctx.beginPath();
+        ctx.ellipse(px, py, r * (0.012 + rnd() * 0.02), r * (0.03 + rnd() * 0.05), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    ctx.restore();
+
+    // 边缘环境遮蔽（压低，别把珠子压成金属球）
+    const ao = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.02);
+    ao.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    ao.addColorStop(0.88, 'rgba(0, 0, 0, 0.18)');
+    ao.addColorStop(1, 'rgba(0, 0, 0, 0.44)');
+    ctx.fillStyle = ao;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.995, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 轮廓反光
+    const rim = ctx.createLinearGradient(x - r, y - r, x + r * 0.7, y + r);
+    rim.addColorStop(0, `rgba(255, 238, 202, ${0.22 + pal.sheen * 0.24})`);
+    rim.addColorStop(0.45, 'rgba(255, 238, 202, 0.04)');
+    rim.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.975, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 高光（小而柔，木珠不该像玻璃）
+    const spec = ctx.createRadialGradient(lx, ly, 0, lx, ly, r * 0.34);
+    spec.addColorStop(0, `rgba(255, 250, 236, ${0.28 + pal.sheen * 0.42})`);
+    spec.addColorStop(0.6, `rgba(255, 246, 224, ${0.06 + pal.sheen * 0.10})`);
+    spec.addColorStop(1, 'rgba(255, 246, 224, 0)');
+    ctx.fillStyle = spec;
+    ctx.beginPath();
+    ctx.arc(lx, ly, r * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 底部环境反光（桌面暖光的回弹）
+    const bounce = ctx.createRadialGradient(x + r * 0.22, y + r * 0.62, 0, x + r * 0.22, y + r * 0.62, r * 0.8);
+    bounce.addColorStop(0, 'rgba(255, 196, 126, 0.16)');
+    bounce.addColorStop(1, 'rgba(255, 196, 126, 0)');
+    ctx.fillStyle = bounce;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.98, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 穿绳孔（顶部）
+    const holeW = r * 0.19;
+    const holeH = r * 0.11;
+    const holeY = y - r * 0.84;
+    ctx.fillStyle = 'rgba(8, 5, 2, 0.92)';
+    ctx.beginPath();
+    ctx.ellipse(x, holeY, holeW, holeH, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 238, 205, 0.22)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.ellipse(x, holeY - holeH * 0.45, holeW * 0.96, holeH * 0.7, 0, Math.PI * 0.1, Math.PI * 1.15);
+    ctx.stroke();
+
+    if (active) {
+      const glow = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 1.7);
+      glow.addColorStop(0, 'rgba(255, 214, 140, 0.22)');
+      glow.addColorStop(1, 'rgba(255, 214, 140, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  _paintMalaCord(ctx, x, y0, y1, pal) {
+    ctx.strokeStyle = pal.cord;
+    ctx.lineWidth = 3.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y0);
+    ctx.lineTo(x, y1);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 240, 210, 0.18)';
+    ctx.lineWidth = 1;
+    for (let y = y0; y < y1; y += 4.2) {
+      ctx.beginPath();
+      ctx.moveTo(x - 1.5, y);
+      ctx.lineTo(x + 1.5, y + 2.4);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+    for (let y = y0 + 2.1; y < y1; y += 4.2) {
+      ctx.beginPath();
+      ctx.moveTo(x + 1.5, y);
+      ctx.lineTo(x - 1.5, y + 2.4);
+      ctx.stroke();
+    }
+  }
+
+  _paintMalaTassel(ctx, x, yTop, r, pal) {
+    // 佛头（三通）：与珠子同一套光影，略扁，下接金线
+    this._paintMalaBead(ctx, x, yTop, r, pal, 7, { guru: true });
+    const collarY = yTop + r * 0.9;
+    ctx.strokeStyle = 'rgba(232, 196, 128, 0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.42, collarY);
+    ctx.quadraticCurveTo(x, collarY + r * 0.16, x + r * 0.42, collarY);
+    ctx.stroke();
+
+    // 束口
+    const knotY = collarY + r * 0.2;
+    ctx.fillStyle = pal.knot;
+    ctx.beginPath();
+    ctx.ellipse(x, knotY, r * 0.3, r * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 缠线颈箍
+    ctx.fillStyle = 'rgba(226, 190, 126, 0.9)';
+    ctx.beginPath();
+    ctx.ellipse(x, knotY + r * 0.1, r * 0.24, r * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 88, 44, 0.5)';
+    ctx.lineWidth = 0.7;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x + i * r * 0.1, knotY);
+      ctx.lineTo(x + i * r * 0.1, knotY + r * 0.2);
+      ctx.stroke();
+    }
+
+    // 流苏丝线
+    const len = r * 1.7;
+    for (let i = 0; i < 27; i++) {
+      const spread = i / 26 - 0.5;
+      const sway = spread * r * 0.78;
+      ctx.strokeStyle = i % 2 === 0 ? pal.tassel : 'rgba(255, 246, 226, 0.2)';
+      ctx.globalAlpha = 0.42 + (i % 4) * 0.13;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(x + spread * r * 0.42, knotY + r * 0.18);
+      ctx.quadraticCurveTo(x + sway * 0.5, knotY + len * 0.6, x + sway, knotY + len * (0.88 + (i % 5) * 0.028));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  _paintMalaScene(shift = 0) {
+    const canvas = document.getElementById('malaStringCanvas');
+    const track = document.getElementById('malaStringTrack');
+    if (!canvas || !track) return;
+    const w = track.clientWidth;
+    const h = track.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const pal = this._malaPalette();
+    const cx = w * 0.5;
+    const spacing = Math.min(h * 0.146, 35);
+    const baseR = Math.min(spacing * 0.47, 17.5);
+    const centerY = h * 0.335;
+    const ornamentY = centerY + spacing * 2 + baseR * 1.9;
+
+    // 案前暖光（把珠串托起来，避免大片空暗）
+    const lamp = ctx.createRadialGradient(cx, centerY + spacing * 1.1, 0, cx, centerY + spacing * 1.1, Math.max(w * 0.42, h * 0.62));
+    lamp.addColorStop(0, 'rgba(255, 205, 140, 0.14)');
+    lamp.addColorStop(0.5, 'rgba(255, 190, 120, 0.05)');
+    lamp.addColorStop(1, 'rgba(255, 190, 120, 0)');
+    ctx.fillStyle = lamp;
+    ctx.fillRect(0, 0, w, h);
+
+    // 案面落影
+    ctx.save();
+    ctx.translate(cx, h * 0.93);
+    ctx.scale(1, 0.22);
+    const floor = ctx.createRadialGradient(0, 0, 0, 0, 0, w * 0.3);
+    floor.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
+    floor.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = floor;
+    ctx.beginPath();
+    ctx.arc(0, 0, w * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    this._paintMalaCord(ctx, cx, 0, ornamentY, pal);
+
+    const order = [-2, 2, -1, 1, 0];
+    order.forEach((offset) => {
+      const idx = (this.malaRoundCount + offset + 108) % 108;
+      const isGuru = idx === 0;
+      const y = centerY + offset * spacing + shift;
+      const wobble = Math.sin((offset + this.malaRoundCount) * 0.55) * baseR * 0.45;
+      const r = isGuru ? baseR * 1.16 : baseR * (offset === 0 ? 1.07 : (0.96 + (idx % 5) * 0.016));
+      const depth = Math.abs(offset) === 2 ? 0.7 : (Math.abs(offset) === 1 ? 0.88 : 1);
+      if (y + r < -4 || y - r > h + 4) return;
+      ctx.save();
+      ctx.globalAlpha = depth;
+      this._paintMalaBead(ctx, cx + wobble, y, r, pal, idx, { active: offset === 0, guru: isGuru });
+      ctx.restore();
+    });
+
+    this._paintMalaTassel(ctx, cx, ornamentY, baseR * 1.34, pal);
+  }
+
+  _animateMalaAdvance() {
+    const track = document.getElementById('malaStringTrack');
+    if (!track || !track.clientHeight) {
+      this._paintMalaScene(0);
+      return;
+    }
+    const spacing = Math.min(track.clientHeight * 0.186, 44);
+    const started = performance.now();
+    const duration = 200;
+    const step = (now) => {
+      const p = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      this._paintMalaScene(spacing * (1 - eased));
+      if (p < 1) requestAnimationFrame(step);
+      else this._paintMalaScene(0);
+    };
+    requestAnimationFrame(step);
   }
 
   _renderMalaUI() {
@@ -4110,18 +4445,7 @@ class GuanyinWorldApp {
     document.getElementById('malaTotalRounds').textContent = String(this.state.stats.malaRounds || 0);
     document.getElementById('malaTotalBeads').textContent = String(this.state.stats.malaBeads || 0);
 
-    const viewport = document.getElementById('malaBeadsViewport');
-    if (!viewport) return;
-    viewport.innerHTML = '';
-    for (let offset = -2; offset <= 2; offset++) {
-      const idx = (this.malaRoundCount + offset + 108) % 108;
-      const isGuru = idx === 0;
-      const bead = document.createElement('div');
-      bead.className = `mala-bead ${offset === 0 ? 'active' : ''} ${isGuru ? 'guru' : ''}`;
-      bead.style.background = isGuru ? mat.guruBg : mat.beadBg;
-      bead.style.opacity = Math.abs(offset) === 2 ? '0.45' : (Math.abs(offset) === 1 ? '0.82' : '1');
-      viewport.appendChild(bead);
-    }
+    this._paintMalaScene(0);
   }
 
   // ---------- 5. 至诚功德回向仪式 ----------
