@@ -12,10 +12,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="观自在境" />
   <link rel="preload" as="image" href="./assets/home-hero-guanyin.jpg?v=20" fetchpriority="high" />
-  <link rel="stylesheet" href="./css/style.css?v=58" />
-  <link rel="stylesheet" href="./css/scene-art.css?v=68" />
   <link rel="stylesheet" href="./css/cn-fonts.css?v=2" />
-  <link rel="stylesheet" href="./css/mobile-fix.css?v=5" />
+  <link rel="stylesheet" href="./css/style.css?v=59" />
+  <link rel="stylesheet" href="./css/scene-art.css?v=72" />
+  <link rel="stylesheet" href="./css/mobile-fix.css?v=6" />
 </head>
 <body>
   <div class="stage-wrapper">
@@ -107,7 +107,7 @@
 
       <!-- 左侧道场功能抽屉（点击左上角 ≡ 展开：七重直达、第三人称、禅音开关、双端切换） -->
       <aside class="nav-drawer-backdrop" id="sanctuaryNavDrawer" aria-hidden="true" inert>
-        <div class="nav-drawer-panel" role="dialog" aria-label="道场导览与设置">
+        <div class="nav-drawer-panel" role="dialog" aria-modal="true" aria-label="道场导览与设置">
           <div class="nav-drawer-head">
             <div>
               <span class="nav-drawer-kicker">潮音金阁</span>
@@ -151,6 +151,14 @@
               <button class="nav-drawer-action-btn" id="drawerDedicationBtn" type="button">
                 <span>功德回向仪式</span>
                 <strong>合十回向</strong>
+              </button>
+              <button class="nav-drawer-action-btn" id="drawerUniversalGateBtn" type="button">
+                <span>普门圆通 · 三十三身</span>
+                <strong id="drawerUniversalGateState">0 / 33</strong>
+              </button>
+              <button class="nav-drawer-action-btn" id="drawerFireHouseBtn" type="button">
+                <span>法华剧场 · 火宅三车</span>
+                <strong id="drawerFireHouseState">卷二譬喻</strong>
               </button>
             </div>
           </div>
@@ -349,9 +357,10 @@
               <button class="gold-btn ghost catalog-return-btn" id="closeSutraCatalogBtn" type="button">返回经文</button>
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
                 <div>
-                  <strong style="font-size: 14px; color: var(--gold-bright); letter-spacing: 2px;">经藏全典</strong>
-                  <small style="display: block; font-size: 10px; color: var(--text-mist);" id="sutraStatsBadge">
-                    《法华经》二十八品 · 附《心经》
+                  <strong style="font-size: 14px; color: var(--gold-bright); letter-spacing: 2px;">《妙法莲华经》</strong>
+                  <small style="display: block; font-size: 11px; color: var(--text-mist); line-height: 1.5;">
+                    全七卷 · 二十八品<br />
+                    附《般若波罗蜜多心经》· 260 字
                   </small>
                 </div>
                 <button class="gold-btn ghost" id="openSutraEncyclopediaBtn" type="button" style="padding: 5px 10px; font-size: 11px;">
@@ -364,7 +373,7 @@
                 class="zen-input"
                 id="sutraSearchInput"
                 aria-label="查找经题或经句"
-                placeholder="搜品名或经句，支持简繁体"
+                placeholder="搜品号、品名或经句"
                 style="padding: 7px 10px; font-size: 12px;"
               />
 
@@ -499,6 +508,9 @@
                   </div>
                 </div>
               </div>
+              <div class="chant-next-room">
+                <button class="gold-btn ghost" id="chantToCopyBtn" type="button">前往第六重 · 熟宣抄经室 →</button>
+              </div>
             </div>
           </div>
         </section>
@@ -512,51 +524,66 @@
 
           <div class="copy-room-stage">
             <div class="copy-desk-panel">
-              <div class="copy-toolbar">
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                  <span style="font-size: 13px; color: var(--gold-bright); letter-spacing: 2px;">写经选品：</span>
-                  <select class="zen-select" id="copyChapterSelect"></select>
-                  <button class="hud-pill" id="quickCopyHeartSutraBtn" type="button" title="一键切换至《般若波罗蜜多心经》260字全本">抄《心经》</button>
-                  <button class="hud-pill" id="prevCopyVerseBtn" type="button">上一节经文</button>
-                  <button class="hud-pill" id="nextCopyVerseBtn" type="button">下一节经文</button>
-                </div>
-
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <span style="font-size: 11px; color: var(--text-mist);" id="copyProgressLabel">第 1 节</span>
-                </div>
-              </div>
-
-              <!-- 逐字临写米字格台 + 下方乌丝栏熟宣长卷（手写笔迹实时落入下方长卷） -->
-              <div class="copy-workspace">
-                <div class="copy-pad-card">
-                  <div class="copy-pad-head">
-                    <span class="copy-char-badge" id="copyCurrentCharTag" aria-live="polite">临写经文</span>
-                    <div class="copy-pad-actions">
-                      <button class="hud-pill" id="redoCopyCharBtn" type="button">重写此字</button>
-                      <button class="hud-pill copy-commit-pill" id="commitCopyCharBtn" type="button">落一笔</button>
-                    </div>
+              <div class="copy-desk-scroll">
+                <div class="copy-toolbar">
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span style="font-size: 13px; color: var(--gold-bright); letter-spacing: 2px;">写经选品：</span>
+                    <select class="zen-select" id="copyChapterSelect"></select>
+                    <button class="hud-pill" id="quickCopyHeartSutraBtn" type="button" title="一键切换至《般若波罗蜜多心经》260字全本">抄《心经》</button>
+                    <button class="hud-pill" id="prevCopyVerseBtn" type="button">上一节经文</button>
+                    <button class="hud-pill" id="nextCopyVerseBtn" type="button">下一节经文</button>
                   </div>
-                  <canvas class="copy-char-pad" id="copyCharPad" aria-label="经文临写米字格" aria-describedby="copyBrushHint copyBrushStatus"></canvas>
-                  <p class="copy-brush-status" id="copyBrushStatus" role="status"></p>
-                </div>
-                <canvas class="sutra-copy-canvas" id="sutraScrollCopyCanvas"></canvas>
-              </div>
 
-              <div class="copy-toolbar">
-                <span style="font-size: 11.5px; color: var(--text-mist);" id="copyBrushHint">
-                  跟着金点运笔，抬手收锋。每笔同步落墨，写完自动换字。
-                </span>
-                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                  <button class="gold-btn ghost" id="clearCopyScrollBtn" type="button" style="padding: 8px 14px; font-size: 12px;">
-                    展新纸重写
-                  </button>
-                  <button class="gold-btn ghost" id="exportCopyPosterBtn" type="button" style="padding: 8px 14px; font-size: 12px;">
-                    导出墨宝长图
-                  </button>
-                  <button class="gold-btn primary" id="saveCopyScrollBtn" type="button" style="padding: 8px 18px; font-size: 12px;">
-                    钤朱砂印 · 收入藏经匣
-                  </button>
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span style="font-size: 11px; color: var(--text-mist);" id="copyProgressLabel">第 1 节</span>
+                    <button class="hud-pill" id="copyMuyuToggleBtn" type="button" aria-pressed="true">
+                      落字提示音<span aria-hidden="true">：开</span>
+                    </button>
+                  </div>
+
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <button class="muyu-btn" id="copyBellBtn" type="button">鸣引磬</button>
+                    <button class="hud-pill" id="copyAutoMuyuBtn" type="button" aria-pressed="false" title="按节拍连续叩击，伴奏时暂停落字提示音">
+                      木鱼伴奏<span aria-hidden="true">：关</span>
+                    </button>
+                    <button class="muyu-btn" id="tapCopyMuyuBtn" type="button">
+                      <span>叩木鱼</span>
+                      <small id="copyMuyuCountBadge" style="opacity: 0.75;">0</small>
+                    </button>
+                  </div>
                 </div>
+
+                <!-- 逐字临写米字格台 + 下方乌丝栏熟宣长卷（手写笔迹实时落入下方长卷） -->
+                <div class="copy-workspace">
+                  <div class="copy-pad-card">
+                    <div class="copy-pad-head">
+                      <span class="copy-char-badge" id="copyCurrentCharTag" aria-live="polite">临写经文</span>
+                      <div class="copy-pad-actions">
+                        <button class="hud-pill" id="redoCopyCharBtn" type="button">重写此字</button>
+                        <button class="hud-pill copy-commit-pill" id="commitCopyCharBtn" type="button">落一笔</button>
+                      </div>
+                    </div>
+                    <canvas class="copy-char-pad" id="copyCharPad" aria-label="经文临写米字格" aria-describedby="copyBrushHint copyBrushStatus"></canvas>
+                    <p class="copy-brush-status" id="copyBrushStatus" role="status"></p>
+                  </div>
+                  <canvas class="sutra-copy-canvas" id="sutraScrollCopyCanvas"></canvas>
+                </div>
+
+                <div class="copy-toolbar">
+                  <span style="font-size: 11.5px; color: var(--text-mist);" id="copyBrushHint">
+                    跟着金点运笔，抬手收锋。每笔同步落墨，写完自动换字。
+                  </span>
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button class="gold-btn ghost" id="clearCopyScrollBtn" type="button" style="padding: 8px 14px; font-size: 12px;">
+                      展新纸重写
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="copy-finish-actions" aria-label="抄经收尾">
+                <button class="gold-btn primary" id="saveCopyScrollBtn" type="button">盖章收录</button>
+                <button class="gold-btn ghost" id="exportCopyPosterBtn" type="button">导出长图</button>
+                <button class="gold-btn ghost copy-next-room" id="copyToHutBtn" type="button">前往崖舍 →</button>
               </div>
             </div>
           </div>
@@ -604,9 +631,6 @@
               <div class="hut-actions">
                 <button class="gold-btn primary" id="hutGoChantBtn" type="button">前往诵经堂</button>
                 <button class="gold-btn primary" id="hutGoCopyBtn" type="button">前往抄经室</button>
-                <button class="gold-btn ghost" id="hutDailyBtn" type="button">每日定课</button>
-                <button class="gold-btn ghost" id="hutMalaBtn" type="button">108颗佛珠</button>
-                <button class="gold-btn ghost" id="hutDedicationBtn" type="button">功德回向</button>
                 <button class="gold-btn ghost" id="openCollectionBtn" type="button">检阅藏经匣</button>
               </div>
             </div>
@@ -685,7 +709,7 @@
           <div class="oracle-shake-step" id="oracleShakeStep">
             <div class="oracle-shake-head">
               <div>
-                <p class="oracle-kicker" style="text-align: left; margin: 0;">观音三十二灵签 · 诚心祈问</p>
+                <p class="oracle-kicker" style="text-align: left; margin: 0;">观音五十灵签 · 诚心祈问</p>
                 <h3 class="oracle-shake-title">静心合十 · 摇筒求签</h3>
               </div>
               <button class="close-btn oracle-xuan-close" data-close="oracleModal" type="button" aria-label="关闭窗口">×</button>
@@ -711,7 +735,12 @@
             <p class="oracle-verse" id="oracleVerse"></p>
             <p class="oracle-source" id="oracleSource"></p>
             <p class="oracle-note" id="oracleNote"></p>
+            <div class="oracle-practice-box" id="oraclePracticeBox" hidden>
+              <strong>今日小修行</strong>
+              <p id="oraclePracticeText"></p>
+            </div>
             <div class="oracle-aspects-grid" id="oracleAspectsGrid"></div>
+            <p class="oracle-disclaimer" id="oracleDisclaimer">灵签仅供静心参考，不作医疗、法律、投资等重大决定的依据。</p>
             <div class="oracle-footer">
               <div class="oracle-meta">
                 <div class="cinnabar-seal" id="oracleSeal">听松</div>
@@ -996,8 +1025,8 @@
               <span>本月莲开</span>
             </div>
             <div>
-              <strong id="dailyTodayProgress">0 / 2</strong>
-              <span>今日定课</span>
+              <strong id="dailyTodayProgress">0 项</strong>
+              <span id="dailyTodayStatus">今日定课 · 满 2 项绽放金莲</span>
             </div>
           </div>
           <div class="daily-session-tabs" role="tablist" aria-label="早晚定课切换">
@@ -1076,9 +1105,59 @@
           </button>
         </div>
       </div>
+
+      <!-- 弹窗 16：普门圆通 · 观音三十三应化身（五幕沉浸体验 + 三十三龛收集画廊） -->
+      <div class="modal-backdrop" id="universalGateModal">
+        <div class="dialog-card theater-card universal-gate-card">
+          <div class="dialog-head">
+            <div>
+              <h3 id="ugModalTitle">普门圆通 · 观音三十三应化身</h3>
+              <small class="theater-kicker">《妙法莲华经》卷七 · 观世音菩萨普门品</small>
+            </div>
+            <button class="close-btn" data-close="universalGateModal" type="button">×</button>
+          </div>
+
+          <div class="daily-session-tabs" role="tablist" aria-label="普门圆通模式切换">
+            <button class="cam-btn active" id="ugTabExperience" data-ug-tab="experience" type="button" role="tab" aria-selected="true">闻声应身</button>
+            <button class="cam-btn" id="ugTabGallery" data-ug-tab="gallery" type="button" role="tab" aria-selected="false">三十三龛画廊（<span id="ugGalleryCount">0</span>/33）</button>
+          </div>
+
+          <!-- 模式 A：五幕慢节奏应身体验 -->
+          <div id="ugExperienceView" class="theater-view">
+            <div class="theater-progress-dots" id="ugProgressDots" aria-hidden="true"></div>
+            <div class="theater-stage" id="ugStageBody"></div>
+          </div>
+
+          <!-- 模式 B：三十三龛画廊 -->
+          <div id="ugGalleryView" class="theater-view" hidden>
+            <div class="ug-gallery-intro">
+              <span>已遇见并点亮 <strong id="ugMetSummary">0</strong> / 33 尊应化身</span>
+              <span class="ug-seal-badge" id="ugYuantongBadge" hidden>圆通朱印已得</span>
+            </div>
+            <div id="ugGalleryDetail" class="ug-gallery-detail" hidden></div>
+            <div id="ugGalleryGroups" class="ug-gallery-groups"></div>
+            <p class="theater-disclaimer">取自《普门品》所列诸身；情境联想与小修行仅供静心参考，不能替代专业的心理、医疗或其他帮助。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗 17：法华剧场 · 火宅三车与穷子认亲（卷二 譬喻品 / 信解品） -->
+      <div class="modal-backdrop" id="fireHouseModal">
+        <div class="dialog-card theater-card fire-house-card">
+          <div class="dialog-head">
+            <div>
+              <h3 id="fhModalTitle">第二重 · 火宅三车</h3>
+              <small class="theater-kicker">《妙法莲华经》卷二 · 譬喻品第三 / 信解品第四</small>
+            </div>
+            <button class="close-btn" data-close="fireHouseModal" type="button">×</button>
+          </div>
+          <div class="theater-progress-dots" id="fhProgressDots" aria-hidden="true"></div>
+          <div class="theater-stage" id="fhStageBody"></div>
+        </div>
+      </div>
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=96"></script>
+  <script type="module" src="./js/app.js?v=101"></script>
 </body>
 </html>
