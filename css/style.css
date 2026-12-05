@@ -4001,60 +4001,20 @@ html, body {
 
 .mala-string-track {
   position: relative;
-  width: 110px;
-  height: 196px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 100%;
+  height: clamp(206px, 33vh, 250px);
   overflow: hidden;
-  margin: 4px 0;
+  margin: 2px 0 4px;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse 62% 46% at 34% 16%, rgba(255, 226, 170, 0.10), transparent 72%),
+    radial-gradient(ellipse 90% 70% at 50% 108%, rgba(0, 0, 0, 0.55), transparent 70%);
 }
 
-.mala-cord {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 3px;
-  margin-left: -1.5px;
-  background: linear-gradient(180deg, transparent, rgba(196, 152, 82, 0.65) 18%, rgba(196, 152, 82, 0.65) 82%, transparent);
-}
-
-.mala-beads-viewport {
-  position: relative;
+.mala-string-canvas {
+  display: block;
   width: 100%;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.mala-beads-viewport.advancing {
-  transform: translateY(-20px);
-}
-
-.mala-bead {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55), inset 0 2px 4px rgba(255, 245, 224, 0.24);
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
-  flex-shrink: 0;
-}
-
-.mala-bead.active {
-  width: 48px;
-  height: 48px;
-  box-shadow: 0 0 22px rgba(235, 196, 114, 0.45), 0 8px 18px rgba(0, 0, 0, 0.6), inset 0 2px 6px rgba(255, 248, 228, 0.34);
-}
-
-.mala-bead.guru {
-  width: 52px;
-  height: 52px;
-  border: 1.5px solid rgba(244, 214, 146, 0.72);
 }
 
 .mala-counter-readout {
