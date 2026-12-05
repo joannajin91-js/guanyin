@@ -4006,9 +4006,7 @@ html, body {
   overflow: hidden;
   margin: 2px 0 4px;
   border-radius: 12px;
-  background:
-    radial-gradient(ellipse 62% 46% at 34% 16%, rgba(255, 226, 170, 0.10), transparent 72%),
-    radial-gradient(ellipse 90% 70% at 50% 108%, rgba(0, 0, 0, 0.55), transparent 70%);
+  background: none;
 }
 
 .mala-string-canvas {
