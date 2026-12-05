@@ -1,11 +1,11 @@
 /**
- * 《潮音金阁 · 观自在境》4.0 — 七重丛林道场与《妙法莲华经》全书百科配置
+ * 《观自在境》4.0 — 七重丛林道场与《妙法莲华经》全书百科配置
  */
 
 export const REALMS = [
   {
     id: 'panorama',
-    step: '第一重 · 云山远眺',
+    step: '第一重 · 入山',
     name: '云山静境',
     shortName: '云山远眺',
     subtitle: '苍黛奇峰 · 古刹钟磬随风隐现',
@@ -14,7 +14,7 @@ export const REALMS = [
   },
   {
     id: 'gate',
-    step: '第二重 · 入山涤虑',
+    step: '第二重 · 听钟',
     name: '苍松古门',
     shortName: '古门钟亭',
     subtitle: '雨露青阶 · 叩古铜洪钟 · 拾级入云深',
@@ -23,7 +23,7 @@ export const REALMS = [
   },
   {
     id: 'pond',
-    step: '第三重 · 捧莲许愿',
+    step: '第三重 · 供灯',
     name: '玄岩莲池',
     shortName: '玄岩莲池',
     subtitle: '墨石镜水 · 鎏金捧莲 · 愿力化流金星河',
@@ -32,7 +32,7 @@ export const REALMS = [
   },
   {
     id: 'sanctuary',
-    step: '第四重 · 燃香朝礼',
+    step: '第四重 · 礼佛',
     name: '慈颜圣境',
     shortName: '慈颜圣境',
     subtitle: '三炷清香敬献 · 流金圣光 · 至诚三拜',
@@ -41,7 +41,7 @@ export const REALMS = [
   },
   {
     id: 'chant',
-    step: '第五重 · 梵音跟诵',
+    step: '第五重 · 诵经',
     name: '梵音诵经堂',
     shortName: '诵经堂',
     subtitle: '《妙法莲华经》二十八品全本 · 真人法师领诵 · 木鱼引磬伴读',
@@ -50,7 +50,7 @@ export const REALMS = [
   },
   {
     id: 'copy',
-    step: '第六重 · 笔墨写经',
+    step: '第六重 · 抄经',
     name: '熟宣抄经室',
     shortName: '抄经室',
     subtitle: '端砚松烟 · 手写体乌丝栏经卷 · 提笔描红抄经',
@@ -59,7 +59,7 @@ export const REALMS = [
   },
   {
     id: 'hut',
-    step: '第七重 · 栖心私院',
+    step: '第七重 · 回向',
     name: '苍松崖舍',
     shortName: '苍松崖舍',
     subtitle: '云海松轩 · 抚七弦琴 · 检阅藏经匣与修行品阶',

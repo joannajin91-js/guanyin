@@ -6,7 +6,7 @@
 }
 
 /* ==========================================================================
-   《潮音金阁 · 观自在境》 4.0
+   《观自在境》 4.0
    七重丛林道场 · 《妙法莲华经》二十八品全典 · 真人梵呗跟诵 · 手写体经书 · 实景三炷高香
    ========================================================================== */
 
@@ -182,6 +182,359 @@ html, body {
 /* ==========================================================================
    入境度牒录名（宋韵熟宣白描）
    ========================================================================== */
+/* ==========================================================================
+   精神题词系统：入境 · 导览落款 · 离境结语
+   独立手写字体（霞鹜文楷子集 8KB）；横屏、竖屏各自规划落位。
+   柔和暗场只衬文字、不成卡片；同屏不重复字句，不遮佛像面部。
+   ========================================================================== */
+
+@font-face {
+  font-family: "Inscription WenKai";
+  src: url("../assets/fonts/inscription-wenkai.woff?v=2") format("woff");
+  font-display: swap;
+  font-weight: 500;
+}
+
+:root {
+  --font-inscription: "Inscription WenKai", "LXGW WenKai TC", "Kaiti SC",
+    "STKaiti", "楷体", serif;
+  /* 首屏主标题等也用真实书写字体，不再落到未加载的 LXGW WenKai TC */
+  --font-handwrite: "Inscription WenKai", "LXGW WenKai TC", "Kaiti SC",
+    "STKaiti", "楷体", serif;
+}
+
+/* 背景弱化层：题词出现时压暗实景，让文字成为焦点。
+   z-index 低于所有页面文字（HUD 24 / 入口卡 150 / dock 65），只作用于画面。 */
+.inscription-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  background: linear-gradient(90deg,
+      rgba(8, 10, 11, 0.62) 0%, rgba(8, 10, 11, 0.5) 28%,
+      rgba(8, 10, 11, 0.12) 55%, rgba(8, 10, 11, 0) 72%);
+}
+.inscription-veil.visible { opacity: 1; }
+/* 离境结语在第七重：只压松枝右侧的夕照天空，不碰卡片与顶部 HUD */
+.inscription-veil.epilogue {
+  background: radial-gradient(ellipse at 64% 26%,
+      rgba(8, 10, 11, 0.58) 0%, rgba(8, 10, 11, 0.24) 46%,
+      rgba(8, 10, 11, 0) 76%);
+}
+
+/* ---- 横屏：题词落在佛像左侧、页面文字下方的空白山雾带 ---- */
+.hero-inscription,
+.departure-epilogue {
+  position: absolute;
+  z-index: 26;
+  left: clamp(28px, 5vw, 76px);
+  width: min(36%, 460px);
+  padding: 18px 22px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 1.4s ease, transform 1.4s ease;
+}
+.hero-inscription {
+  top: auto;
+  bottom: 158px;
+  transform: translateY(8px);
+}
+.departure-epilogue {
+  top: 46%;
+  z-index: 27;
+  transform: translateY(calc(-50% + 8px));
+}
+.hero-inscription.visible,
+.departure-epilogue.visible {
+  opacity: 1;
+  transform: translateY(-50%);
+}
+.hero-inscription.visible { transform: translateY(0); }
+.hero-inscription p {
+  font-size: clamp(18px, 1.4vw, 21px);
+  line-height: 1.65;
+}
+.hero-inscription .inscription-rule {
+  height: 22px;
+  margin-bottom: 10px;
+}
+
+/* 局部柔光托底，确保文字从雾气中浮出；不用硬边框 */
+.hero-inscription::before,
+.departure-epilogue::before {
+  content: "";
+  position: absolute;
+  inset: -14px -30px -14px -22px;
+  z-index: -1;
+  background: radial-gradient(ellipse at 20% 50%,
+      rgba(8, 10, 11, 0.5) 0%, rgba(8, 10, 11, 0.26) 45%, rgba(8, 10, 11, 0) 78%);
+}
+
+/* 起笔竖线：题跋式标记，与金色正文形成疏密对比 */
+.inscription-rule {
+  display: block;
+  width: 1px;
+  height: 30px;
+  margin: 0 0 16px 2px;
+  background: linear-gradient(180deg, rgba(217, 176, 102, 0.9), rgba(217, 176, 102, 0.05));
+}
+
+.hero-inscription p,
+.departure-epilogue p {
+  font-family: var(--font-inscription);
+  font-size: clamp(22px, 1.9vw, 27px);
+  line-height: 1.85;
+  letter-spacing: 0.1em;
+  color: #f7eedb;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  font-weight: 500;
+  margin: 0;
+}
+.departure-epilogue p.epilogue-sign {
+  margin-top: 18px;
+  font-size: clamp(16px, 1.35vw, 19px);
+  letter-spacing: 0.2em;
+  color: #dfc18c;
+}
+
+/* ---- 第七重离境结语：横屏落松枝右侧夕照天空，竖屏落案前蒲团暗部 ----
+   只改离境结语；第一重入境题词仍留在佛像左侧山雾 / 竖屏云海带。 */
+.departure-epilogue {
+  left: 56%;
+  width: min(34%, 440px);
+  top: 132px;
+  padding: 10px 18px 12px;
+  transform: translateY(8px);
+}
+.departure-epilogue.visible { transform: translateY(0); }
+.departure-epilogue::before {
+  inset: -14px -22px -14px -18px;
+  background: radial-gradient(ellipse at 34% 50%,
+      rgba(8, 10, 11, 0.48) 0%, rgba(8, 10, 11, 0.2) 48%,
+      rgba(8, 10, 11, 0) 78%);
+}
+.departure-epilogue .inscription-rule {
+  height: 22px;
+  margin-bottom: 12px;
+}
+.departure-epilogue p {
+  font-size: clamp(18px, 1.45vw, 21px);
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+}
+.departure-epilogue p.epilogue-sign {
+  margin-top: 10px;
+  font-size: clamp(13px, 1vw, 15px);
+  letter-spacing: 0.16em;
+}
+
+/* 导览落款 */
+.dock-inscription {
+  display: block;
+  text-align: center;
+  color: rgba(206, 172, 112, 0.6);
+  font-family: var(--font-inscription);
+  font-size: 12px;
+  letter-spacing: 0.28em;
+  padding: 3px 0 1px;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.8s ease;
+}
+.dock-inscription.suppressed { opacity: 0; }
+
+/* ---- 竖屏：题词落在佛像头光之上、页面标题之下的云海留白 ----
+   实测安全区：主标题 verse 止于 y≈164，佛像头光始于 y≈250。 */
+@media (max-width: 560px) {
+  /* 竖屏入境题词改落画面下方：暗幕只盖底部图像带，不遮原首屏文字与快捷入口 */
+  .inscription-veil {
+    inset: auto 0 120px 0;
+    height: 130px;
+    background: linear-gradient(180deg,
+        rgba(8, 10, 11, 0) 0%, rgba(8, 10, 11, 0.58) 26%,
+        rgba(8, 10, 11, 0.52) 72%, rgba(8, 10, 11, 0) 100%);
+  }
+
+  .hero-inscription,
+  .departure-epilogue {
+    left: 16px;
+    width: calc(100vw - 32px);
+    top: 168px;
+    padding: 6px 12px 10px;
+    transform: translateY(6px);
+  }
+  .hero-inscription {
+    top: auto;
+    bottom: 154px;
+    padding: 8px 12px 10px;
+  }
+  .departure-epilogue { top: 168px; bottom: auto; }
+  .hero-inscription.visible,
+  .departure-epilogue.visible { transform: translateY(0); }
+  .hero-inscription::before,
+  .departure-epilogue::before { display: none; }
+  .hero-inscription .inscription-rule,
+  .departure-epilogue .inscription-rule { display: none; }
+  .hero-inscription p,
+  .departure-epilogue p {
+    font-size: 15px;
+    line-height: 1.62;
+    letter-spacing: 0.06em;
+    text-align: center;
+    color: #faf3e2;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 16px rgba(0, 0, 0, 0.7);
+  }
+  .departure-epilogue p { font-size: 14px; line-height: 1.58; }
+  .departure-epilogue p.epilogue-sign {
+    font-size: 12px;
+    margin-top: 6px;
+    letter-spacing: 0.16em;
+    color: #e8cd9b;
+  }
+
+  /* 离境结语改落第七重案前蒲团：暗幕只盖底部，文案压在卡片下方、底栏上方 */
+  .inscription-veil.epilogue {
+    inset: auto 0 52px 0;
+    height: 110px;
+    background: linear-gradient(180deg,
+        rgba(8, 10, 11, 0) 0%, rgba(8, 10, 11, 0.56) 28%,
+        rgba(8, 10, 11, 0.5) 72%, rgba(8, 10, 11, 0) 100%);
+  }
+  .departure-epilogue {
+    top: auto;
+    bottom: 52px;
+    left: 16px;
+    width: calc(100vw - 32px);
+    padding: 3px 10px 4px;
+    transform: translateY(6px);
+  }
+  .departure-epilogue.visible { transform: translateY(0); }
+  .departure-epilogue::before {
+    display: block;
+    inset: -10px -12px -8px;
+    background: radial-gradient(ellipse at 50% 50%,
+        rgba(8, 10, 11, 0.42) 0%, rgba(8, 10, 11, 0) 72%);
+  }
+  .departure-epilogue .inscription-rule { display: none; }
+  .departure-epilogue p {
+    font-size: 13px;
+    line-height: 1.45;
+    letter-spacing: 0.05em;
+  }
+  .departure-epilogue p.epilogue-sign {
+    margin-top: 3px;
+    font-size: 11px;
+    line-height: 1.45;
+    letter-spacing: 0.14em;
+    color: #e8cd9b;
+  }
+}
+
+/* ---- 回向圆满蒙版：点击回向后，以毛笔手写体呈现整段回向文 ---- */
+.dedication-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 180;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: rgba(5, 7, 8, 0.86);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s ease;
+}
+.dedication-veil.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.dedication-veil-inner {
+  position: relative;
+  width: min(860px, 100%);
+  max-width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  transform: translateY(12px);
+  transition: transform 0.9s ease;
+}
+.dedication-veil.visible .dedication-veil-inner { transform: translateY(0); }
+.dedication-veil-verse {
+  margin: 0;
+  white-space: pre-line;
+  font-family: var(--font-inscription);
+  font-weight: 500;
+  font-size: clamp(22px, 2.3vw, 30px);
+  line-height: 1.85;
+  letter-spacing: 0.1em;
+  color: #f7eedb;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
+}
+.dedication-veil-dash {
+  display: block;
+  width: 36px;
+  height: 1px;
+  margin: 22px auto 0;
+  background: linear-gradient(90deg,
+      rgba(217, 176, 102, 0.1), rgba(217, 176, 102, 0.85), rgba(217, 176, 102, 0.1));
+}
+.dedication-veil-target {
+  margin: 14px 0 0;
+  font-family: var(--font-inscription);
+  font-weight: 500;
+  font-size: clamp(16px, 1.5vw, 20px);
+  line-height: 1.7;
+  letter-spacing: 0.12em;
+  color: #dfc18c;
+}
+.dedication-veil-hint {
+  margin: 30px 0 0;
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: rgba(206, 172, 112, 0.45);
+}
+
+@media (max-width: 560px) {
+  .dedication-veil { padding: 20px 18px; }
+  .dedication-veil-inner { width: 100%; max-width: 100%; }
+  .dedication-veil-verse {
+    font-size: 17px;
+    line-height: 1.85;
+    letter-spacing: 0.06em;
+    white-space: pre-line;
+  }
+  .dedication-veil-dash {
+    width: 30px;
+    margin-top: 20px;
+  }
+  .dedication-veil-target {
+    margin-top: 12px;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+  }
+  .dedication-veil-hint { margin-top: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dedication-veil,
+  .dedication-veil-inner { transition-duration: 0.3s; }
+}
+
+/* 竖屏完全移除入境两行题词：文字与其专用暗幕都不显示；离境结语不受影响 */
+@media (max-width: 640px) {
+  .hero-inscription { display: none !important; }
+  .inscription-veil:not(.epilogue) { display: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-inscription,
+  .departure-epilogue,
+  .inscription-veil { transition-duration: 0.3s; }
+}
+
 .registry-modal {
   position: absolute;
   inset: 0;
@@ -4584,5 +4937,63 @@ textarea {
   }
   .ug-niche-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- 圆满离境：全屏暗幕 + 屏幕中央手写题词 ---- */
+.inscription-veil.epilogue {
+  inset: 0;
+  height: auto;
+  background: rgba(5, 7, 8, 0.84);
+  backdrop-filter: blur(5px);
+}
+.departure-epilogue {
+  position: absolute;
+  inset: 0;
+  z-index: 180;
+  width: auto;
+  height: 100%;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  transform: none;
+}
+.departure-epilogue.visible {
+  pointer-events: auto;
+  transform: none;
+}
+.departure-epilogue::before { display: none; }
+.departure-epilogue .inscription-rule {
+  display: block;
+  width: 1px;
+  height: 26px;
+  margin: 0 auto 18px;
+  background: linear-gradient(180deg, rgba(217, 176, 102, 0.9), rgba(217, 176, 102, 0.05));
+}
+.departure-epilogue p {
+  font-size: clamp(22px, 2.2vw, 30px);
+  line-height: 1.8;
+  letter-spacing: 0.1em;
+  text-align: center;
+}
+.departure-epilogue p.epilogue-sign {
+  margin-top: 16px;
+  font-size: clamp(16px, 1.4vw, 20px);
+  letter-spacing: 0.14em;
+}
+@media (max-width: 560px) {
+  .departure-epilogue p {
+    font-size: 18px;
+    line-height: 1.75;
+    letter-spacing: 0.06em;
+  }
+  .departure-epilogue p.epilogue-sign {
+    margin-top: 14px;
+    font-size: 14px;
+    letter-spacing: 0.1em;
   }
 }

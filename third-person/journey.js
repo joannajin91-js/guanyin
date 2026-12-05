@@ -1,3 +1,4 @@
+import { scatterBowGold } from '../js/bow-gold.js?v=6';
 import { MuralStudio } from './calligraphy.js?v=4';
 
 const byId = (id) => document.getElementById(id);
@@ -427,6 +428,7 @@ function act() {
     avatar.dataset.pose = 'stand';
     bowing = false;
     bows += 1;
+    if (bows % 3 === 0) scatterBowGold(byId('shrineGold'));
     recordMainWorship();
     refreshDestination();
     hint.textContent = `已诚心礼佛 ${bows} 拜（已计入道场功德），可静立片刻或移步抄经壁。`;

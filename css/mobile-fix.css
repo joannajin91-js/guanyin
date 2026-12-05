@@ -1,11 +1,56 @@
-/* 移动端 / 微信内：彻底禁掉长按选择、拷贝与系统弹窗 */
-body,
-body *:not(input):not(textarea):not(select):not([contenteditable="true"]):not([contenteditable=""]) {
+/* 移动端 / 微信内：交互控件禁掉长按选择与系统弹窗；
+   阅读内容（经文、愿文、签诗）必须保持可选中，否则无法复制摘录。 */
+.hud,
+.top-hud,
+.nav-drawer,
+.hud-actions,
+.ritual-tile,
+.cam-btn,
+.gold-btn,
+.ghost-btn,
+.toast,
+.waypoint,
+.camera-depth-bar,
+.chapter-toc,
+.sutra-catalog,
+.mala-bead,
+.offering-card,
+.choice-card,
+.niche-cell,
+button,
+a,
+[role="button"] {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   -moz-user-select: none;
   -ms-user-select: none;
   user-select: none;
+}
+
+/* 阅读内容：允许选中、允许系统复制菜单 */
+.sutra-para,
+.sutra-sentence,
+.chant-sutra-scroll,
+.vernacular-panel,
+.sutra-vernacular-panel,
+.hero-verse,
+.bell-verse-banner,
+.dedication-verse-text,
+.lectern-pin-summary,
+.wish-card p,
+.oracle-scroll,
+.oracle-verse,
+.oracle-note,
+.oracle-practice-box,
+.oracle-disclaimer,
+p,
+blockquote,
+[data-selectable] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
 }
 
 /* 输入类控件保留正常输入与编辑 */

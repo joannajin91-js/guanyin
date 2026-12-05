@@ -56,6 +56,8 @@
 
 .hero-kicker {
   display: block;
+  font-family: var(--font-inscription);
+  font-weight: 500;
   font-size: 13px;
   color: rgba(232, 202, 144, 0.92);
   letter-spacing: 0.34em;
@@ -66,7 +68,7 @@
 .hero-title {
   font-family: var(--font-handwrite);
   font-size: clamp(38px, 5vw, 58px);
-  font-weight: 700;
+  font-weight: 500;
   color: #f7ecd6;
   letter-spacing: 0.22em;
   line-height: 1.12;
@@ -79,18 +81,77 @@
 
 .hero-verse {
   max-width: 420px;
-  font-size: 14px;
-  color: rgba(238, 230, 214, 0.88);
-  letter-spacing: 0.18em;
-  line-height: 1.85;
-  margin-top: 14px;
+  font-family: var(--font-inscription);
+  font-weight: 500;
+  font-size: 15px;
+  color: rgba(246, 238, 221, 0.94);
+  letter-spacing: 0.16em;
+  line-height: 1.9;
+  margin-top: 16px;
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+}
+
+/* 首屏题铭：两行手写题词落在标题之下，克制留白、不压圣像 */
+.hero-sanctuary-plaque {
+  justify-content: center;
+  align-items: flex-start;
+}
+.hero-brand-head {
+  position: relative;
+  width: min(520px, 100%);
+}
+.hero-brand-head::before {
+  content: "";
+  position: absolute;
+  inset: -32px -48px -32px -28px;
+  z-index: -1;
+  background: radial-gradient(ellipse at 28% 50%,
+      rgba(8, 10, 11, 0.66) 0%, rgba(8, 10, 11, 0.3) 52%,
+      rgba(8, 10, 11, 0) 78%);
+  pointer-events: none;
+}
+.hero-theme-line {
+  margin: 0;
+  font-family: var(--font-inscription);
+  font-weight: 500;
+  font-size: clamp(26px, 2.8vw, 38px);
+  line-height: 1.75;
+  letter-spacing: 0.1em;
+  color: #f7eedb;
+  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.9);
+}
+.hero-theme-actions {
+  width: min(520px, 100%);
+  display: flex !important;
+  justify-content: center;
+  margin-top: 36px;
+}
+.hero-enter-btn {
+  pointer-events: auto;
+  min-width: 188px;
+  padding: 13px 28px;
+  border: 1px solid rgba(217, 176, 102, 0.62);
+  border-radius: 14px;
+  background: rgba(10, 14, 14, 0.58);
+  color: #f1e4ca;
+  font-family: var(--font-inscription);
+  font-weight: 500;
+  font-size: 17px;
+  letter-spacing: 0.18em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+  transition: background 0.3s ease, border-color 0.3s ease;
+}
+.hero-enter-btn:hover,
+.hero-enter-btn:focus-visible {
+  background: rgba(217, 176, 102, 0.16);
+  border-color: rgba(247, 223, 176, 0.9);
 }
 
 .hero-quick-links {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+  margin-top: 36px;
 }
 
 .hero-feature-card {
@@ -190,12 +251,12 @@
   #realm-panorama .hero-verse {
     display: block;
     max-width: 320px;
-    font-size: 12px;
-    letter-spacing: 0.14em;
-    line-height: 1.6;
-    margin-top: 10px;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    line-height: 1.75;
+    margin-top: 12px;
     margin-bottom: 0;
-    color: rgba(244, 236, 220, 0.92);
+    color: rgba(248, 240, 224, 0.95);
     text-shadow: 0 2px 12px rgba(6, 8, 10, 0.9);
   }
   #realm-panorama .hero-quick-links {
@@ -698,7 +759,7 @@
   --altar-lamp-bottom: 13px;
   left: 50%;
   right: auto;
-  bottom: 126px;
+  bottom: max(126px, calc(var(--pilgrimage-dock-height, 0px) + 8px));
   width: var(--altar-width);
   padding: 0;
   transform: translateX(-50%);
@@ -983,6 +1044,17 @@
   --light-y: 25%;
   --spark-rx: 20%;
   --spark-ry: 14%;
+  /* 石窟圣像：主光晕与面部遮罩须跟随本视角的造像中心，不能沿用默认的 50%/36% */
+  --aura-x: 50%;
+  --aura-y: 33%;
+  --aura-rx: 27%;
+  --aura-ry: 26%;
+  --bloom-rx: 31%;
+  --bloom-ry: 25%;
+  --face-x: 50%;
+  --face-y: 28%;
+  --face-rx: 10%;
+  --face-ry: 7%;
   --halo-x: 50%;
   --halo-y: 22%;
   --halo-w: clamp(210px, 30%, 500px);
@@ -1002,6 +1074,17 @@
   --light-y: 30%;
   --spark-rx: 30%;
   --spark-ry: 20%;
+  /* 金身近瞻：造像偏右，光晕与面部遮罩一并右移 */
+  --aura-x: 64.5%;
+  --aura-y: 34%;
+  --aura-rx: 30%;
+  --aura-ry: 27%;
+  --bloom-rx: 34%;
+  --bloom-ry: 27%;
+  --face-x: 64.5%;
+  --face-y: 30%;
+  --face-rx: 11%;
+  --face-ry: 7%;
   --light-width: clamp(160px, 24%, 420px);
   --light-height: 44%;
   --halo-x: 64.5%;
@@ -1023,6 +1106,17 @@
   --light-y: 34%;
   --spark-rx: 21%;
   --spark-ry: 14%;
+  /* 慈颜近瞻：侧颜偏右，光晕与面部遮罩对齐侧颜，避免把脸洗白 */
+  --aura-x: 64%;
+  --aura-y: 38%;
+  --aura-rx: 30%;
+  --aura-ry: 26%;
+  --bloom-rx: 32%;
+  --bloom-ry: 26%;
+  --face-x: 64%;
+  --face-y: 34%;
+  --face-rx: 12%;
+  --face-ry: 8%;
   --light-width: clamp(150px, 22%, 380px);
   --light-height: 42%;
   --halo-x: 64%;
@@ -1047,13 +1141,14 @@
   transform: translate(-50%, -44%);
 }
 
-/* 第三拜：洒金改为整片佛前飘落，覆盖圣像上半身与供台之间的空气 */
+/* 第三拜洒金：只保留佛前空气中的少量金尘，低调、缓慢、边缘柔和。 */
 .sanctuary-bow-glints.is-raining {
-  top: 10%;
+  top: 18%;
   left: 50%;
-  width: 92%;
-  height: 68%;
+  width: 74%;
+  height: 56%;
   transform: translate(-50%, 0);
+  opacity: 0.72;
 }
 
 /* 第三拜圆满圣光：三层大半径羽化光晕（背光柔晕 + 极淡头光 + 环境流岚），无任何生硬圆环边缘 */
@@ -1131,7 +1226,7 @@
   pointer-events: none;
 }
 
-/* 光斑：不规则的光落在鎏金佛身上，明灭无规律，没有圈、没有轮廓 */
+/* 光斑层保留为可扩展接口；当前三拜不主动生成颗粒，避免视觉噪声。 */
 .sanctuary-bow-spots {
   position: absolute;
   inset: 0;
@@ -1153,7 +1248,7 @@
       rgba(255, 238, 190, 0.43) 46%,
       rgba(255, 206, 118, 0.17) 68%,
       rgba(255, 186, 92, 0) 86%);
-  filter: blur(2.6px) saturate(122%);
+  filter: blur(3.8px) saturate(104%);
   will-change: opacity, transform;
 }
 
@@ -1166,6 +1261,7 @@
 }
 
 .sanctuary-bow-spark {
+  display: none;
   position: absolute;
   width: var(--spark-size);
   height: var(--spark-size);
@@ -1199,7 +1295,7 @@
   width: var(--fleck-size);
   height: calc(var(--fleck-size) * .68);
   opacity: 0;
-  filter: drop-shadow(0 0 2px rgba(255, 187, 76, .84));
+  filter: drop-shadow(0 0 2px rgba(255, 213, 143, .46));
 }
 
 .sanctuary-bow-fleck::before {
@@ -1207,7 +1303,7 @@
   position: absolute;
   inset: 0;
   transform: rotate(var(--fleck-angle));
-  background: linear-gradient(132deg, #fff4cd 14%, #f1c375 58%, #bf8745 94%);
+  background: linear-gradient(132deg, rgba(255, 247, 216, .88) 14%, rgba(235, 194, 126, .72) 58%, rgba(191, 135, 69, .42) 94%);
   clip-path: polygon(6% 32%, 42% 5%, 92% 24%, 77% 74%, 43% 100%, 13% 70%);
 }
 
@@ -1346,7 +1442,7 @@
    全站东方典籍级字体与七重版面统一排版系统（宽屏 + 小程序竖屏）
    ========================================================================== */
 :root {
-  --font-display: "LXGW WenKai TC", "Kaiti SC", "Kaiti TC", "STKaiti", "Noto Serif SC", serif;
+  --font-display: "Inscription WenKai", "LXGW WenKai TC", "Kaiti SC", "Kaiti TC", "STKaiti", "Noto Serif SC", serif;
   --font-serif: "Noto Serif SC", "Noto Serif TC", "Songti SC", "Songti TC", "STSong", Georgia, serif;
   --font-ui: "Noto Serif SC", "PingFang SC", "Hiragino Sans GB", "Noto Serif TC", sans-serif;
   --font-handwrite: var(--font-display);
@@ -1960,6 +2056,24 @@ html, body {
   letter-spacing: 0.2em;
   color: rgba(208, 192, 166, 0.72);
 }
+.nav-drawer-origin {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(217, 176, 102, 0.18);
+}
+.nav-drawer-origin summary {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(226, 194, 134, 0.86);
+  cursor: pointer;
+  user-select: none;
+}
+.nav-drawer-origin p {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: rgba(235, 229, 216, 0.72);
+}
 .nav-drawer-realms {
   display: flex;
   flex-direction: column;
@@ -2341,7 +2455,7 @@ html, body {
   }
   #realm-sanctuary .hall-altar-dock,
   #realm-sanctuary:has(.hall-gold-closeup) .hall-altar-dock {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 118px) !important;
+    bottom: max(calc(max(8px, env(safe-area-inset-bottom)) + 118px), calc(var(--pilgrimage-dock-height, 0px) + 8px)) !important;
   }
   #realm-sanctuary .hall-altar-dock .altar-3d-ensemble {
     margin-bottom: 8px;
@@ -2419,7 +2533,6 @@ html, body {
   padding-top: 12px;
 }
 
-.realm-guide-btn,
 .catalog-return-btn {
   display: none;
 }
@@ -2485,22 +2598,6 @@ html, body {
     min-height: 44px;
     font-size: 14px;
     line-height: 1.2;
-  }
-
-  .world-viewport .realm-guide-btn {
-    display: inline-flex;
-    justify-content: center;
-    gap: 12px;
-    min-height: 42px;
-    border-color: transparent;
-    color: #f2dfbc;
-    font-size: 13px;
-    padding-block: 5px;
-  }
-
-  .world-viewport .realm-guide-btn span:last-child {
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
 
   .world-viewport .catalog-return-btn {
@@ -2646,10 +2743,6 @@ html, body {
   }
 }
 
-.realm-swipe-hint {
-  display: none;
-}
-
 @media (max-width: 640px) {
   .stage-wrapper {
     height: 100dvh;
@@ -2682,13 +2775,6 @@ html, body {
     transition: filter .6s ease;
   }
 
-  .world-viewport:has(#realm-panorama.active) .realm-swipe-hint {
-    display: block;
-    margin-top: 6px;
-    color: #e3cda9;
-    font-size: 12px;
-    line-height: 1.25;
-  }
 }
 
 .world-viewport #realm-chant .lectern-actions #sendPinToCopyRoomBtn {
@@ -2867,5 +2953,30 @@ html, body {
 
   .world-viewport #realm-copy .copy-room-stage {
     bottom: calc(max(7px, env(safe-area-inset-bottom)) + 48px) !important;
+  }
+}
+
+/* 恢复用户要求的原首屏三枚快捷入口（窄屏此前被隐藏） */
+@container viewport (max-width: 640px) {
+  .world-viewport #realm-panorama .hero-quick-links {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    width: 100% !important;
+    gap: 5px !important;
+    margin-top: 12px;
+  }
+  .world-viewport #realm-panorama .hero-feature-card {
+    min-width: 0;
+    width: 100% !important;
+    padding: 6px 2px !important;
+    gap: 3px !important;
+  }
+  .world-viewport #realm-panorama .feature-svg {
+    width: 12px;
+    height: 12px;
+  }
+  .world-viewport #realm-panorama .feature-label {
+    font-size: 9.5px !important;
+    letter-spacing: 0 !important;
   }
 }

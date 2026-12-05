@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>潮音金阁 · 观自在境（法华全典七重道场）</title>
+  <title>观自在境 · 沉浸式禅修静心体验</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <link rel="apple-touch-icon" href="./assets/icon-192.png" />
@@ -13,15 +13,37 @@
   <meta name="apple-mobile-web-app-title" content="观自在境" />
   <link rel="preload" as="image" href="./assets/home-hero-guanyin.jpg?v=20" fetchpriority="high" />
   <link rel="stylesheet" href="./css/cn-fonts.css?v=2" />
-  <link rel="stylesheet" href="./css/style.css?v=59" />
-  <link rel="stylesheet" href="./css/scene-art.css?v=78" />
-  <link rel="stylesheet" href="./css/mobile-fix.css?v=6" />
+  <link rel="stylesheet" href="./css/style.css?v=78" />
+  <link rel="stylesheet" href="./css/scene-art.css?v=89" />
+  <link rel="stylesheet" href="./css/bow-gold.css?v=3" />
+  <link rel="stylesheet" href="./css/mobile-fix.css?v=7" />
 </head>
 <body>
   <div class="stage-wrapper">
     <main class="world-viewport" id="worldViewport">
       <div class="toast" id="toast"></div>
       <div class="cloud-veil" id="cloudVeil"></div>
+
+      <!-- 题词背景弱化层：只压暗实景，不遮任何页面文字 -->
+      <div class="inscription-veil" id="inscriptionVeil" aria-hidden="true"></div>
+
+      <!-- 离境结语：回向完成或主动离境时安静呈现，点击或任意键跳过 -->
+      <div class="departure-epilogue" id="departureEpilogue" aria-hidden="true">
+        <span class="inscription-rule" aria-hidden="true"></span>
+        <p>钟声渐远，灯火长明。</p>
+        <p>去住随心，不问归期。</p>
+        <p class="epilogue-sign">愿以此心，回向众生。</p>
+      </div>
+
+      <!-- 回向圆满蒙版：点击「合十回向」后以手写毛笔字呈现回向文 -->
+      <div class="dedication-veil" id="dedicationVeil" aria-hidden="true">
+        <div class="dedication-veil-inner">
+          <p class="dedication-veil-verse" id="dedicationVeilVerse"></p>
+          <span class="dedication-veil-dash" aria-hidden="true"></span>
+          <p class="dedication-veil-target" id="dedicationVeilTarget"></p>
+          <p class="dedication-veil-hint">点击或按任意键收起</p>
+        </div>
+      </div>
 
       <!-- ================================================================
            首次入境：宋韵熟宣白描度牒录名（点击即开启寺院真实环境音与梵呗！）
@@ -30,7 +52,7 @@
         <div class="registry-card">
           <div class="registry-baimiao-thumb"></div>
           <h1>观自在境</h1>
-          <p class="sub">古刹松风梵呗 · 《妙法莲华经》全典道场</p>
+          <p class="sub">一段山水 · 七重静心</p>
 
           <label class="registry-sound" for="registrySound">
             <input id="registrySound" type="checkbox" />
@@ -87,8 +109,8 @@
           <span class="menu-lines" aria-hidden="true"></span>
         </button>
         <div class="hud-realm-center" id="hudRealmCenter" aria-live="polite">
-          <span class="realm-step-tag" id="hudRealmStep">第一重 · 云山远眺</span>
-          <strong class="realm-main-name" id="hudRealmName">云山静境</strong>
+          <span class="realm-step-tag" id="hudRealmStep">第一重 · 入山</span>
+          <strong class="realm-main-name" id="hudRealmName">观自在境</strong>
         </div>
         <div class="hud-actions">
           <button class="hud-icon-btn hud-labeled-btn" id="searchHudBtn" type="button" title="前往诵经堂检索二十八品经文" aria-label="查经">
@@ -110,8 +132,8 @@
         <div class="nav-drawer-panel" role="dialog" aria-modal="true" aria-label="道场导览与设置">
           <div class="nav-drawer-head">
             <div>
-              <span class="nav-drawer-kicker">潮音金阁</span>
-              <h3>观自在境 · 导览</h3>
+              <span class="nav-drawer-kicker">观音道场</span>
+              <h3>导览与设置</h3>
             </div>
             <button class="close-btn" id="closeNavDrawerBtn" type="button" aria-label="关闭菜单">×</button>
           </div>
@@ -162,6 +184,12 @@
               </button>
             </div>
           </div>
+
+          <details class="nav-drawer-origin">
+            <summary>缘起与说明</summary>
+            <p>道场以观音菩萨为依止，取《华严经》补怛洛伽山、《妙法莲华经·观世音菩萨普门品》之意，循七重修行次第：入山、听钟、供灯、礼佛、诵经、抄经、回向。</p>
+            <p>入境、导览、离境各处题词均为本项目原创艺术文案，非佛经原文；景观、签诗、解意、愿文及示例内容亦为现代创作，仅供静心观照，不作医疗、法律、投资等重大决定的依据。</p>
+          </details>
         </div>
       </aside>
 
@@ -178,34 +206,8 @@
           <div class="hero-sanctuary-plaque">
             <div class="hero-brand-head">
               <span class="hero-kicker">沉浸式禅修静心体验</span>
-              <h1 class="hero-title">云山静境</h1>
-              <p class="hero-verse">入山门 · 听钟 · 供灯 · 诵经 · 抄经，<br>一步步安顿身心</p>
-            </div>
-            <div class="hero-quick-links">
-              <button class="hero-feature-card" data-goto-realm="1" type="button">
-                <svg class="feature-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M18 8a6 6 0 0 0-12 0c0 6-2.5 8-2.5 8h17S18 14 18 8Z"></path>
-                  <path d="M10.2 20a2 2 0 0 0 3.6 0"></path>
-                </svg>
-                <span class="feature-label">入山听钟</span>
-              </button>
-              <button class="hero-feature-card" id="heroPanoramaBtn" type="button">
-                <svg class="feature-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M8 4H5a1 1 0 0 0-1 1v3"></path>
-                  <path d="M16 4h3a1 1 0 0 1 1 1v3"></path>
-                  <path d="M8 20H5a1 1 0 0 1-1-1v-3"></path>
-                  <path d="M16 20h3a1 1 0 0 0 1-1v-3"></path>
-                </svg>
-                <span class="feature-label" id="heroPanoramaLabel">竖屏预览</span>
-              </button>
-              <button class="hero-feature-card" data-goto-realm="4" type="button">
-                <svg class="feature-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5Z"></path>
-                  <path d="M8 7h8"></path>
-                  <path d="M8 11h6"></path>
-                </svg>
-                <span class="feature-label">诵经修行</span>
-              </button>
+              <h1 class="hero-title">观自在境</h1>
+              <p class="hero-verse">一念入山，七境观心。<br>万缘随愿，来去自在。</p>
             </div>
           </div>
 
@@ -256,11 +258,15 @@
             <div class="sanctuary-bow-effects" id="sanctuaryBowEffects" aria-hidden="true">
               <span class="sanctuary-bow-bloom"></span>
               <span class="sanctuary-bow-aura"></span>
-              <span class="sanctuary-bow-glints"></span>
+              <span class="sanctuary-bow-glints" aria-hidden="true"></span>
+              <span class="sanctuary-bow-spots" aria-hidden="true"></span>
+              <span class="sanctuary-bow-sparks" aria-hidden="true"></span>
             </div>
           </div>
           <div class="photo-vignette"></div>
           <canvas class="full-canvas" id="stoneRimlightCanvas"></canvas>
+          <div class="bow-gold-fall" id="sanctuaryGold" aria-hidden="true"></div>
+          <button type="button" id="replayBowGold" class="gold-btn ghost" hidden>重看洒金</button>
 
           <div class="camera-depth-bar" role="group" aria-label="观音造像视角">
             <button class="cam-btn active" data-cam="0" type="button" aria-pressed="true">金殿宝相</button>
@@ -385,6 +391,7 @@
             <div class="chant-lectern-panel">
               <div class="lectern-top-bar">
                 <div>
+                  <span style="font-size: 10px; color: var(--text-dim); letter-spacing: 3px;">法华普门 · 闻法诵持</span>
                   <span style="font-size: 11px; color: #6e502d; letter-spacing: 2px;" id="lecternFascicleTag">
                     妙法蓮華經 · 卷第七
                   </span>
@@ -632,6 +639,7 @@
                 <button class="gold-btn primary" id="hutGoChantBtn" type="button">前往诵经堂</button>
                 <button class="gold-btn primary" id="hutGoCopyBtn" type="button">前往抄经室</button>
                 <button class="gold-btn ghost" id="openCollectionBtn" type="button">检阅藏经匣</button>
+                <button class="gold-btn ghost" id="hutDepartBtn" type="button">圆满离境</button>
               </div>
             </div>
           </div>
@@ -649,13 +657,9 @@
           <button class="gold-btn primary" id="nextRealmBtn" type="button">
             循山径 · 入静境 →
           </button>
-          <a class="gold-btn ghost third-person-entry" href="./third-person/">第三人称入境</a>
         </div>
-        <p class="realm-swipe-hint">↑ 上滑前进 · ↓ 下滑返回</p>
-        <button class="realm-guide-btn gold-btn ghost" id="realmGuideBtn" type="button" aria-controls="sanctuaryNavDrawer" aria-expanded="false">
-          <span id="realmGuideStep"></span><span>查看道场</span>
-        </button>
         <nav class="realm-axis" id="realmAxis" aria-label="七重道场导览"></nav>
+        <span class="dock-inscription" aria-hidden="true">山门常开 · 灯火长明</span>
       </footer>
 
       <!-- ================================================================
@@ -1158,6 +1162,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=111"></script>
+  <script type="module" src="./js/app.js?v=137"></script>
 </body>
 </html>

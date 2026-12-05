@@ -19,9 +19,9 @@ import {
   CULTIVATION_REALMS,
   getCultivationProgress,
   getCultivationRealm,
-} from './data.js?v=30';
+} from './data.js?v=32';
 import { assetUrl } from './config.js?v=1';
-import { renderOraclePoster, renderCopyPoster, savePosterImage } from './poster.js?v=4';
+import { renderOraclePoster, renderCopyPoster, savePosterImage } from './poster.js?v=5';
 import { ORACLE_SLIPS_50, ORACLE_DISCLAIMER } from './claude-content.js?v=1';
 import { initSanctuaryTheaters } from './theaters.js?v=5';
 import {
@@ -51,6 +51,8 @@ import {
   StoneRimlightCanvas,
   SutraScrollCopyCanvas,
 } from './world-canvas.js?v=47';
+
+import { scatterBowGold } from './bow-gold.js?v=6';
 
 const phoneViewport = window.matchMedia('(max-width: 640px)');
 
@@ -149,6 +151,14 @@ class GuanyinWorldApp {
     this._initPilgrimageAxis();
     this._initRealmSwipe();
     const viewportEl = document.getElementById('worldViewport');
+    const pilgrimageDock = viewportEl.querySelector('.pilgrimage-dock');
+    const syncDockHeight = () => {
+      const height = pilgrimageDock.getBoundingClientRect().height;
+      viewportEl.style.setProperty('--pilgrimage-dock-height', `${height}px`);
+    };
+    syncDockHeight();
+    new ResizeObserver(syncDockHeight).observe(pilgrimageDock);
+
     const isSutraCopyZone = (target) =>
       target instanceof Element && Boolean(target.closest('#chantSutraScroll, .sutra-vernacular-panel'));
     const isEditableField = (target) =>
@@ -409,7 +419,6 @@ class GuanyinWorldApp {
   _initTopHud() {
     const vp = document.getElementById('worldViewport');
     const menuBtn = document.getElementById('hudMenuBtn');
-    const guideBtn = document.getElementById('realmGuideBtn');
     const drawer = document.getElementById('sanctuaryNavDrawer');
     const closeDrawerBtn = document.getElementById('closeNavDrawerBtn');
     const drawerList = document.getElementById('drawerRealmsList');
@@ -436,7 +445,8 @@ class GuanyinWorldApp {
       if (heroPanLabel) heroPanLabel.textContent = this.mobilePreview ? '宽屏全景' : '竖屏预览';
       const thirdPersonUrl = this.mobilePreview || phoneViewport.matches ? './third-person/?view=mobile' : './third-person/';
       drawerTpLink.href = thirdPersonUrl;
-      document.querySelector('.third-person-entry').href = thirdPersonUrl;
+      const dockThirdPerson = document.querySelector('.third-person-entry');
+      if (dockThirdPerson) dockThirdPerson.href = thirdPersonUrl;
     };
 
     let drawerTrigger = null;
@@ -445,7 +455,6 @@ class GuanyinWorldApp {
       drawer.classList.toggle('open', open);
       drawer.setAttribute('aria-hidden', String(!open));
       if (menuBtn) menuBtn.setAttribute('aria-expanded', String(open));
-      guideBtn.setAttribute('aria-expanded', String(open));
       drawer.inert = !open;
       if (open) {
         syncDrawerState();
@@ -458,12 +467,22 @@ class GuanyinWorldApp {
     this._setNavDrawerOpen = setDrawerOpen;
 
     if (drawerList) {
+      // 抽屉步骤文案按用户截图单独使用，不影响 HUD 与其他板块的动作词。
+      const drawerSteps = [
+        '第一重 · 云山远眺',
+        '第二重 · 入山涤虑',
+        '第三重 · 捧莲许愿',
+        '第四重 · 燃香朝礼',
+        '第五重 · 梵音跟诵',
+        '第六重 · 笔墨写经',
+        '第七重 · 栖心私院',
+      ];
       drawerList.innerHTML = '';
       REALMS.forEach((realm, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `nav-drawer-realm-btn ${idx === this.realmIdx ? 'active' : ''}`;
-        btn.innerHTML = `<small>${realm.step}</small><strong>${realm.name}</strong>`;
+        btn.innerHTML = `<small>${drawerSteps[idx]}</small><strong>${realm.name}</strong>`;
         btn.addEventListener('click', () => {
           setDrawerOpen(false);
           this.goToRealm(idx);
@@ -473,7 +492,6 @@ class GuanyinWorldApp {
     }
 
     setDrawerOpen(false);
-    guideBtn.addEventListener('click', () => setDrawerOpen(!drawer.classList.contains('open'), guideBtn));
 
     if (menuBtn && drawer) {
       menuBtn.addEventListener('click', () => {
@@ -722,6 +740,7 @@ class GuanyinWorldApp {
       document.getElementById('nextRealmBtn').focus({ preventScroll: true, focusVisible: false });
     };
     document.getElementById('guestEnterBtn').addEventListener('click', enter);
+    document.getElementById('heroEnterBtn')?.addEventListener('click', enter);
 
     const defaultName = DHARMA_NAMES[Math.floor(Math.random() * DHARMA_NAMES.length)];
     nameInput.value = defaultName;
@@ -1001,6 +1020,11 @@ class GuanyinWorldApp {
     if (idx !== 6 && this.guqinAutoPlaying) {
       this._stopGuqinAutoPlay();
     }
+    // 离开第一重即收起入境题词；重回第一重再播一次。
+    if (idx !== 0) {
+      document.getElementById('heroInscription')?.classList.remove('visible');
+      document.getElementById('inscriptionVeil')?.classList.remove('visible');
+    } else this._showHeroInscription?.();
     this.realmIdx = idx;
     const realm = REALMS[idx];
     const shichen = getCurrentShichen();
@@ -1023,7 +1047,7 @@ class GuanyinWorldApp {
 
     nextBtn.style.display = realm.nextLabel ? 'inline-flex' : 'none';
     if (realm.nextLabel) {
-      nextBtn.textContent = idx === 0 ? '入山听钟' : realm.nextLabel;
+      nextBtn.textContent = realm.nextLabel;
     }
 
     document.querySelectorAll('.axis-node').forEach((node, i) => {
@@ -1032,7 +1056,6 @@ class GuanyinWorldApp {
       else node.removeAttribute('aria-current');
     });
     this._revealCurrentRealm();
-    document.getElementById('realmGuideStep').textContent = `第 ${idx + 1} 重 / 共 ${REALMS.length} 重`;
 
     REALMS.forEach((realm, i) => {
       const section = document.getElementById(`realm-${realm.id}`);
@@ -1901,6 +1924,13 @@ class GuanyinWorldApp {
     this._sanctuaryBowLight?.cancel?.();
     glints.classList.remove('is-raining');
     glints.replaceChildren();
+    const afterglow = effects.querySelector('.sanctuary-bow-afterglow');
+    if (afterglow) {
+      afterglow.classList.remove('is-visible');
+      afterglow.style.setProperty('--halo-peak', tier === 3 ? '0.18' : '0.10');
+      void afterglow.offsetWidth;
+      if (tier === 3 && !reducedMotion) afterglow.classList.add('is-visible');
+    }
 
     // 佛光取自造像本身的图像：把当前殿堂原图提亮后叠回原位，
     // 光只从鎏金本身透出来，没有额外的光片、光斑、光圈。
@@ -1955,8 +1985,19 @@ class GuanyinWorldApp {
     }
 
     if (tier === 3) {
-      glints.classList.add('is-raining');
-      this._diffuseSanctuaryGold(glints, reducedMotion);
+      // 金尘围绕当前视角的佛像生成：读取该视角已校准的光源中心与光晕半径，
+      // 使四个造像各自落在自己的金尘中心，而不是统一铺满屏幕。
+      const cs = getComputedStyle(effects);
+      const num = (name, fallback) => {
+        const v = parseFloat(cs.getPropertyValue(name));
+        return Number.isFinite(v) ? v : fallback;
+      };
+      scatterBowGold(document.getElementById('sanctuaryGold'), {
+        x: num('--aura-x', 50),
+        y: num('--aura-y', 36),
+        rx: num('--aura-rx', 26),
+        ry: num('--aura-ry', 24),
+      });
       return;
     }
 
@@ -1978,6 +2019,33 @@ class GuanyinWorldApp {
         { opacity: 0, transform: reducedMotion ? 'none' : `translate(${drift}px, 5px)` },
       ], { delay, duration: (duration - delay) * 0.93 });
     });
+  }
+
+  /**
+   * 领诵音轨失败的统一出口。
+   * `error` 事件与「duration 无效」两条路径都汇聚到这里，避免两处逻辑漂移。
+   * 每次只消费一个备用源；备用链耗尽则明确告知用户停止重试。
+   */
+  _handleChantTrackFailure(reason = '音轨不可用') {
+    clearTimeout(this._chantLoadTimer);
+    if (this.chantDialect === 'mandarin_ai') return;
+    const fallback = this.chantFallbacks?.shift();
+    if (!fallback) {
+      this._failNativeChant(`领诵音源暂不可用（${reason}），已停止重试。`);
+      return;
+    }
+    const shouldPlay = zenAudio.chantRequested;
+    this.pendingAudioSentence = this.activeSentIdx;
+    zenAudio.loadChantTrack(fallback.url);
+    this._describeNativeChant(fallback.remote);
+    this._syncAnchorForm();
+    this._setChantStatus('正在切换备用领诵…');
+    if (shouldPlay) {
+      document.getElementById('toggleChantPlayBtn').textContent = '取消准备';
+      zenAudio.playChant().then((playing) => {
+        if (playing) this._startSubtitleRaf();
+      }).catch(() => this._handleChantTrackFailure('备用源不可用'));
+    }
   }
 
   /**
@@ -2152,7 +2220,7 @@ class GuanyinWorldApp {
     const toStageX = (x) => ((x - 4) / 92) * 100;
     const toStageY = (y) => ((y - 10) / 68) * 100;
 
-    const total = 58;
+    const total = 24;
     for (let i = 0; i < total; i += 1) {
       const angle = (i / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
       const ring = 0.86 + Math.random() * 0.26;
@@ -2161,7 +2229,7 @@ class GuanyinWorldApp {
       const reach = Math.max(stageW, stageH) * (0.1 + Math.random() * 0.3);
       const dx = Math.cos(angle) * reach;
       const dy = Math.sin(angle) * reach * 0.66 + reach * 0.34;
-      const size = 2.2 + Math.random() * 3.6;
+      const size = 1.5 + Math.random() * 2.2;
       const spin = (Math.random() - 0.5) * 220;
 
       const fleck = document.createElement('span');
@@ -2172,8 +2240,8 @@ class GuanyinWorldApp {
       fleck.style.setProperty('--fleck-angle', '0deg');
       glints.append(fleck);
 
-      const delay = 60 + (i % 9) * 120 + Math.random() * 420;
-      const dur = 3200 + Math.random() * 1400;
+      const delay = 240 + (i % 6) * 190 + Math.random() * 620;
+      const dur = 4200 + Math.random() * 1800;
 
       if (reducedMotion) {
         fleck.animate([
@@ -2186,9 +2254,9 @@ class GuanyinWorldApp {
 
       fleck.animate([
         { opacity: 0, transform: 'translate3d(0, 0, 0) scale(0.6) rotate(0deg)', easing: 'cubic-bezier(0.2, 0.6, 0.3, 1)' },
-        { opacity: 0.52, offset: 0.12, transform: 'translate3d(0, 0, 0) scale(1)' },
-        { opacity: 0.44, offset: 0.5, easing: 'cubic-bezier(0.25, 0.46, 0.32, 0.96)' },
-        { opacity: 0.26, offset: 0.78 },
+        { opacity: 0.26, offset: 0.16, transform: 'translate3d(0, 0, 0) scale(1)' },
+        { opacity: 0.20, offset: 0.5, easing: 'cubic-bezier(0.25, 0.46, 0.32, 0.96)' },
+        { opacity: 0.12, offset: 0.78 },
         { opacity: 0, transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.9) rotate(${spin.toFixed(0)}deg)` },
       ], { delay, duration: dur, fill: 'both' });
     }
@@ -2817,6 +2885,12 @@ class GuanyinWorldApp {
 
     audio.addEventListener('loadedmetadata', () => {
       if (this.chantDialect === 'mandarin_ai') return;
+      // 0 字节音轨会以 HTTP 200 + audio/mp4 返回，canPlayType 通过、error 不触发，
+      // 唯一的征兆是 duration 为 NaN/0。此处必须显式判定并转交降级链。
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) {
+        this._handleChantTrackFailure('音轨无有效时长');
+        return;
+      }
       this._rebuildChantTiming();
       const win = this.chapterWindow;
       const segDur = audio.duration * (win.end - win.start);
@@ -2860,29 +2934,7 @@ class GuanyinWorldApp {
       playBtn.textContent = '暂停领诵';
     });
 
-    audio.addEventListener('error', () => {
-      clearTimeout(this._chantLoadTimer);
-      if (this.chantDialect === 'mandarin_ai') return;
-      const fallback = this.chantFallbacks?.shift();
-      if (!fallback) {
-        this._failNativeChant();
-        return;
-      }
-      const shouldPlay = zenAudio.chantRequested;
-      this.pendingAudioSentence = this.activeSentIdx;
-      zenAudio.loadChantTrack(fallback.url);
-      this._describeNativeChant(fallback.remote);
-      this._syncAnchorForm();
-      if (shouldPlay) {
-        playBtn.textContent = '取消准备';
-        this._setChantStatus('正在切换备用领诵…');
-        zenAudio.playChant().then((playing) => {
-          if (playing) this._startSubtitleRaf();
-        }).catch(() => {
-          if (!audio.error) this._failNativeChant();
-        });
-      }
-    });
+    audio.addEventListener('error', () => this._handleChantTrackFailure('音源加载失败'));
 
     audio.addEventListener('pause', () => {
       if (zenAudio.isChantingRoomPlaying && !audio.ended && !audio.error) {
@@ -4021,6 +4073,11 @@ class GuanyinWorldApp {
       this._renderCollection();
       this._openModal('collectionModal');
     });
+
+    document.getElementById('hutDepartBtn').addEventListener('click', () => {
+      zenAudio.playSingingBowl(216, 4.2);
+      this._showEpilogue?.();
+    });
   }
 
   /* ========================================================================
@@ -4886,6 +4943,45 @@ class GuanyinWorldApp {
 
     noteInput?.addEventListener('input', updatePreview);
 
+    // 回向圆满蒙版：归档成功后以毛笔手写体呈现整段回向文，点击/按键收起。
+    const dedicationVeil = document.getElementById('dedicationVeil');
+    const veilVerse = document.getElementById('dedicationVeilVerse');
+    const veilTarget = document.getElementById('dedicationVeilTarget');
+    let veilTimer = null;
+    let veilEpilogueTimer = null;
+    const hideDedicationVeil = (withEpilogue = true) => {
+      if (!dedicationVeil) return;
+      clearTimeout(veilTimer);
+      dedicationVeil.classList.remove('visible');
+      dedicationVeil.setAttribute('aria-hidden', 'true');
+      if (withEpilogue) {
+        clearTimeout(veilEpilogueTimer);
+        veilEpilogueTimer = setTimeout(() => this._showEpilogue?.(), 500);
+      }
+    };
+    const showDedicationVeil = (targets, note) => {
+      if (!dedicationVeil) {
+        setTimeout(() => this._showEpilogue?.(), 900);
+        return;
+      }
+      clearTimeout(veilTimer);
+      clearTimeout(veilEpilogueTimer);
+      if (veilVerse) {
+        veilVerse.textContent = '山门常开，灯火长明。\n来去自在，不问归期。';
+      }
+      if (veilTarget) veilTarget.textContent = '愿以此心，回向众生。';
+      dedicationVeil.classList.add('visible');
+      dedicationVeil.setAttribute('aria-hidden', 'false');
+      veilTimer = setTimeout(() => hideDedicationVeil(true), 6200);
+    };
+    dedicationVeil?.addEventListener('click', () => hideDedicationVeil(true));
+    document.addEventListener('keydown', (event) => {
+      if (['Escape', 'Enter', ' '].includes(event.key)
+          && dedicationVeil?.classList.contains('visible')) {
+        hideDedicationVeil(true);
+      }
+    });
+
     confirmBtn.addEventListener('click', () => {
       const targets = Array.from(this.dedicationTargets);
       const note = noteInput?.value.trim() || '';
@@ -4907,6 +5003,8 @@ class GuanyinWorldApp {
       setTimeout(() => zenAudio.playSealStamp(), 240);
       vibrate([20, 40, 20]);
       this.showToast(`已合十回向予「${targets.join('、')}」，功德归档藏经匣`);
+      // 回向圆满：先以毛笔手写蒙版呈现回向文，收起后再安静呈现离境结语。
+      showDedicationVeil(targets, note);
     });
 
     updatePreview();
@@ -5092,6 +5190,112 @@ class GuanyinWorldApp {
   }
 }
 
+/**
+ * 精神题词系统：入境题词、离境结语。
+ * 纯 opacity 过渡，pointer-events 可控；任何交互可跳过，不阻塞操作。
+ */
+function setupInscriptionSystem(app) {
+  const hero = document.getElementById('heroInscription');
+  const epilogue = document.getElementById('departureEpilogue');
+  const veil = document.getElementById('inscriptionVeil');
+  const dockLine = document.querySelector('.dock-inscription');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const portraitQuery = matchMedia('(orientation: portrait), (max-width: 640px)');
+  let heroTimer = null;
+  let epiTimer = null;
+
+  // 暗幕跟随题词：只在题词出现时压暗实景，任何情况下都不遮页面文字。
+  // 离境结语在第七重使用独立暗幕区域（横屏夕照天空 / 竖屏蒲团暗部）。
+  const syncVeil = () => {
+    const epilogueVisible = !!epilogue?.classList.contains('visible');
+    veil?.classList.toggle(
+      'visible',
+      !!(hero?.classList.contains('visible') || epilogueVisible)
+    );
+    veil?.classList.toggle('epilogue', epilogueVisible);
+  };
+
+  const hideHero = () => {
+    if (!hero) return;
+    clearTimeout(heroTimer);
+    hero.classList.remove('visible');
+    syncVeil();
+  };
+  const hideEpilogue = () => {
+    if (!epilogue) return;
+    clearTimeout(epiTimer);
+    epilogue.classList.remove('visible');
+    epilogue.setAttribute('aria-hidden', 'true');
+    dockLine?.classList.remove('suppressed');
+    syncVeil();
+  };
+
+  // 竖屏弹出层在脚本层也彻底禁用，避免样式缓存导致旧题词重现。
+  const hideHeroOnPortrait = () => { if (portraitQuery.matches) hideHero(); };
+  hideHeroOnPortrait();
+  portraitQuery.addEventListener?.('change', hideHeroOnPortrait);
+
+  // 入境题词：进入第一重时淡入，停留后淡出；调试 hash 下不显示。
+  app._showHeroInscription = () => {
+    // 用户要求首页不再弹出这两行题词，横竖屏统一关闭。
+    return;
+    if (!hero || location.hash || portraitQuery.matches) return;
+    if (epilogue?.classList.contains('visible')) hideEpilogue();
+    clearTimeout(heroTimer);
+    hero.classList.add('visible');
+    syncVeil();
+    heroTimer = setTimeout(hideHero, reduce ? 2200 : 6200);
+  };
+
+  // 离境结语：主动离境、回向完成时呈现。
+  app._showEpilogue = () => {
+    if (!epilogue) return;
+    clearTimeout(epiTimer);
+    // 同屏互斥：收起入境题词与导览落款，只保留结语一种声音。
+    hideHero();
+    dockLine?.classList.add('suppressed');
+    epilogue.classList.add('visible');
+    epilogue.setAttribute('aria-hidden', 'false');
+    syncVeil();
+    epiTimer = setTimeout(hideEpilogue, reduce ? 3600 : 10000);
+  };
+  app._hideEpilogue = hideEpilogue;
+
+  // 用户一有操作就跳过题词，绝不强制等待；结语同理。
+  document.addEventListener('pointerdown', () => {
+    if (hero?.classList.contains('visible')) hideHero();
+    if (epilogue?.classList.contains('visible')) hideEpilogue();
+  }, { passive: true });
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
+      if (hero?.classList.contains('visible')) hideHero();
+      if (epilogue?.classList.contains('visible')) hideEpilogue();
+    }
+  });
+  epilogue?.addEventListener('click', hideEpilogue);
+}
+
 window.addEventListener('DOMContentLoaded', () => {
-  new GuanyinWorldApp();
+  const app = new GuanyinWorldApp();
+  setupInscriptionSystem(app);
+  // 首屏入境题词：已入境者直接显示；入口卡未关闭时，等用户入寺后再显示。
+  const registry = document.getElementById('registryModal');
+  if (registry?.classList.contains('hidden')) {
+    setTimeout(() => app._showHeroInscription(), 700);
+  } else {
+    document.getElementById('guestEnterBtn')?.addEventListener('click', () => {
+      setTimeout(() => app._showHeroInscription(), 380);
+    });
+  }
+  // Direct visual review: use the real third-bow effect, without counting a worship.
+  if (location.hash === '#bow-gold') {
+    app.goToRealm(3, () => {
+      const replay = document.getElementById('replayBowGold');
+      replay.hidden = false;
+      const preview = () => app._playSanctuaryBowLight(3);
+      replay.addEventListener('click', preview);
+      // 用 setTimeout 而非 rAF：无头/后台标签页里 rAF 可能不触发，回看应始终可用。
+      setTimeout(preview, 120);
+    });
+  }
 });

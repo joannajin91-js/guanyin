@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
-  --font-display: "LXGW WenKai TC", "Kaiti SC", "STKaiti", "Noto Serif SC", serif;
-  --font-serif: "Noto Serif SC", "Songti SC", serif;
+  --font-display: "Kaiti SC", "STKaiti", "KaiTi", "楷体", "LXGW WenKai TC", "Noto Serif SC", "Songti SC", serif;
+  --font-serif: "Songti SC", "STSong", "SimSun", "Noto Serif SC", serif;
   font: 16px var(--font-serif);
   --mist: #ede3ce;
   --muted: #cfc0a6;

@@ -146,7 +146,7 @@ export async function renderOraclePoster({ slip, userName, sealText, sealHollow 
   ctx.fillStyle = '#7a5c34';
   ctx.font = `500 24px ${SERIF_FONT}`;
   ctx.textAlign = 'center';
-  ctx.fillText('潮音金阁 · 观自在境', W / 2, 108);
+  ctx.fillText('观自在境', W / 2, 108);
 
   // 宋韵白描观音像
   const artW = 240;
@@ -369,7 +369,7 @@ export async function renderCopyPoster({
   ctx.fillStyle = '#e5c687';
   ctx.font = `500 24px ${SERIF_FONT}`;
   ctx.textAlign = 'center';
-  ctx.fillText('潮音金阁 · 观自在境 · 熟宣抄经墨宝', W / 2, 118);
+  ctx.fillText('观自在境 · 熟宣抄经墨宝', W / 2, 118);
 
   ctx.fillStyle = '#f3dfb0';
   ctx.font = `700 48px ${HANDWRITE_FONT}`;
