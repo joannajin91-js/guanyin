@@ -711,3 +711,16 @@ h1 { font-size: clamp(1.55rem, 2.8vw, 2.5rem); text-shadow: 0 2px 18px #10110e; 
     & .trace-section { width: min(100%, clamp(224px, calc(100svh - 335px), 285px)); }
   }
 }
+
+
+html,
+body,
+button,
+button *,
+a,
+a *,
+[role="button"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
