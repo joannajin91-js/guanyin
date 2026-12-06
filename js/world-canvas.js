@@ -747,7 +747,7 @@ export class SutraScrollCopyCanvas {
 
     this.verseText = '觀自在菩薩行深般若波羅蜜多時照見五蘊皆空';
     this.chapterLabel = '妙法蓮華經 · 觀世音菩薩普門品第二十五';
-    this.fontCss = '"LXGW WenKai TC", "Kaiti TC", "STKaiti", serif';
+    this.fontCss = '"Kai Zen", "Kaiti SC", "STKaiti", "KaiTi", "楷体", "Kaiti TC", serif';
     this.sealText = null;
 
     this.cells = [];

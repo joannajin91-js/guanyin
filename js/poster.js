@@ -3,8 +3,21 @@
  */
 import { assetUrl } from './config.js?v=1';
 
-const HANDWRITE_FONT = '"LXGW WenKai TC", "Kaiti TC", "STKaiti", "Noto Serif TC", serif';
+const HANDWRITE_FONT = '"Kai Zen", "Kaiti SC", "STKaiti", "KaiTi", "楷体", "Kaiti TC", serif';
 const SERIF_FONT = '"Noto Serif SC", "Noto Serif TC", "Songti SC", serif';
+
+/* 确保画布用到的两种中文字体已真正加载，避免落回系统默认字体 */
+async function ensurePosterFonts() {
+  if (!document.fonts) return;
+  try { await document.fonts.ready; } catch {}
+  const loads = [];
+  if (document.fonts.load) {
+    loads.push(document.fonts.load(`400 34px ${HANDWRITE_FONT}`, '妙法蓮華經觀世音菩薩普門品'));
+    loads.push(document.fonts.load(`500 24px ${SERIF_FONT}`, '观自在境熟宣抄经墨宝'));
+  }
+  try { await Promise.all(loads); } catch {}
+}
+
 
 function loadImage(src) {
   return new Promise((resolve) => {
@@ -136,9 +149,7 @@ export async function renderOraclePoster({ slip, userName, sealText, sealHollow 
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  if (document.fonts?.ready) {
-    try { await document.fonts.ready; } catch {}
-  }
+  await ensurePosterFonts();
 
   drawXuanBackground(ctx, W, H);
 
@@ -345,9 +356,7 @@ export async function renderCopyPoster({
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  if (document.fonts?.ready) {
-    try { await document.fonts.ready; } catch {}
-  }
+  await ensurePosterFonts();
 
   // 深黛古锦装裱底色
   const mountGrad = ctx.createLinearGradient(0, 0, 0, H);
@@ -417,19 +426,33 @@ export async function renderCopyPoster({
     ctx.restore();
   }
 
-  // 抄经摘要题记
-  const noteY = innerY + 634;
-  ctx.fillStyle = '#6f512c';
-  ctx.font = `500 24px ${SERIF_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(draftProgress ? '—— 抄写中 ——' : '—— 所抄经文节录 ——', W / 2, noteY);
+  // 画心题记：有手写卷快照时在下方标注节录；无快照时直接以手写楷居中书写节录，
+  // 保证「匣内展示」与「下载长图」用的是同一套手写字形。
+  if (!sourceCanvas) {
+    const body = (verseExcerpt || draftProgress || '').trim();
+    if (body) {
+      const lines = wrapText(ctx, body, innerW - 180).slice(0, 7);
+      const lineHeight = 78;
+      const startY = innerY + innerH / 2 - ((lines.length - 1) * lineHeight) / 2 + 14;
+      ctx.fillStyle = '#2b1c10';
+      ctx.font = `400 44px ${HANDWRITE_FONT}`;
+      ctx.textAlign = 'center';
+      lines.forEach((line, i) => ctx.fillText(line, W / 2, startY + i * lineHeight));
+    }
+  } else {
+    const noteY = innerY + 634;
+    ctx.fillStyle = '#6f512c';
+    ctx.font = `500 24px ${SERIF_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(draftProgress ? '—— 抄写中 ——' : '—— 所抄经文节录 ——', W / 2, noteY);
 
-  ctx.fillStyle = '#2b1c10';
-  ctx.font = `400 34px ${HANDWRITE_FONT}`;
-  const excerptLines = wrapText(ctx, draftProgress || verseExcerpt || '', innerW - 140).slice(0, 3);
-  excerptLines.forEach((line, i) => {
-    ctx.fillText(line, W / 2, noteY + 58 + i * 54);
-  });
+    ctx.fillStyle = '#2b1c10';
+    ctx.font = `400 34px ${HANDWRITE_FONT}`;
+    const excerptLines = wrapText(ctx, draftProgress || verseExcerpt || '', innerW - 140).slice(0, 3);
+    excerptLines.forEach((line, i) => {
+      ctx.fillText(line, W / 2, noteY + 58 + i * 54);
+    });
+  }
 
   // 底部古锦落款区
   const footY = 1184;

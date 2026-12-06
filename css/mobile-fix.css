@@ -1,20 +1,12 @@
 /* 移动端 / 微信内：交互控件禁掉长按选择与系统弹窗；
    阅读内容（经文、愿文、签诗）必须保持可选中，否则无法复制摘录。 */
-.hud,
 .top-hud,
-.nav-drawer,
 .hud-actions,
 .ritual-tile,
 .cam-btn,
 .gold-btn,
-.ghost-btn,
 .toast,
-.waypoint,
 .camera-depth-bar,
-.chapter-toc,
-.sutra-catalog,
-.mala-bead,
-.offering-card,
 .choice-card,
 .niche-cell,
 button,
@@ -31,7 +23,6 @@ a,
 .sutra-para,
 .sutra-sentence,
 .chant-sutra-scroll,
-.vernacular-panel,
 .sutra-vernacular-panel,
 .hero-verse,
 .bell-verse-banner,
@@ -102,16 +93,6 @@ canvas {
 }
 
 /* 洒金兜底动画：老内核不支持 Web Animations 时也能出金 */
-@keyframes sanctuaryFleckFallback {
-  0%   { opacity: 0; transform: translateY(-4px) scale(.85) rotate(0deg); }
-  18%  { opacity: .94; }
-  70%  { opacity: .72; }
-  100% { opacity: 0; transform: translateY(9px) scale(1.06) rotate(14deg); }
-}
-
-.sanctuary-bow-fleck.is-fallback {
-  animation: sanctuaryFleckFallback 2.6s ease-in-out forwards;
-}
 
 /* 窄屏（iPhone 竖屏）：顶栏第二个按钮不再被挤出行外 */
 @media (max-width: 560px) {
@@ -126,7 +107,7 @@ canvas {
   }
   .hud-realm-center .realm-main-name {
     font-size: 15px;
-    letter-spacing: 1px;
+    letter-spacing: .06em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

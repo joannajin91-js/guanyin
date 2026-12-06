@@ -9,7 +9,7 @@ export const DAILY_PRACTICE_SESSIONS = {
     label: '晨钟早课',
     subtitle: '寅卯辰巳 · 净手闻钟，开启一日清净正念',
     tasks: [
-      { key: 'gate', title: '入山净手或撞响晨钟', desc: '前往第二重苍松古门，掬泉净手或拉木撞钟', realmIdx: 1 },
+      { key: 'gate', title: '入山净手或撞响晨钟', desc: '前往第二重古门钟亭，掬泉净手或拉木撞钟', realmIdx: 1 },
       { key: 'sanctuary', title: '佛前燃香或至诚礼拜', desc: '前往第四重慈颜圣境，敬献清香或合十礼佛', realmIdx: 3 },
       { key: 'chant', title: '晨诵《心经》或任意一品', desc: '在梵音诵经堂跟诵至本经或本品结束', realmIdx: 4 },
     ],

@@ -11,19 +11,17 @@ import {
   INCENSE_TYPES,
   OFFERING_TYPES,
   BOW_STEPS,
-  ORACLE_SLIPS,
   WISH_CATEGORIES,
   AMBIENT_COMMUNITY_WISHES,
   INITIAL_WALL_LAMPS,
   GUQIN_STRINGS,
   CULTIVATION_REALMS,
   getCultivationProgress,
-  getCultivationRealm,
-} from './data.js?v=32';
+} from './data.js?v=34';
 import { assetUrl } from './config.js?v=1';
-import { renderOraclePoster, renderCopyPoster, savePosterImage } from './poster.js?v=5';
+import { renderOraclePoster, renderCopyPoster, savePosterImage } from './poster.js?v=8';
 import { ORACLE_SLIPS_50, ORACLE_DISCLAIMER } from './claude-content.js?v=1';
-import { initSanctuaryTheaters } from './theaters.js?v=5';
+import { initSanctuaryTheaters } from './theaters.js?v=6';
 import {
   DAILY_PRACTICE_SESSIONS,
   MALA_MATERIALS,
@@ -34,7 +32,8 @@ import {
   annotateSutraPinyin,
   getChapterVernacular,
 } from './phase2-data.js?v=5';
-import { buildChantTiming, placeChantAnchor } from './chant-timing.js?v=1';
+import { buildChantTiming, placeChantAnchor, sanitizeChantAnchors, applyTableAnchors } from './chant-timing.js?v=4';
+import { CHANT_TABLES } from './chant-table.js?v=1';
 import { buildSutraIndex, searchSutra, splitSutraParagraph, sutraSnippet } from './sutra-search.js?v=2';
 import {
   loadState,
@@ -44,13 +43,13 @@ import {
   getSealText,
   vibrate,
 } from './store.js?v=4';
-import { zenAudio } from './audio.js?v=35';
+import { zenAudio } from './audio.js?v=39';
 import {
   MistAndBellCanvas,
   ObsidianLotusCanvas,
   StoneRimlightCanvas,
   SutraScrollCopyCanvas,
-} from './world-canvas.js?v=47';
+} from './world-canvas.js?v=48';
 
 import { scatterBowGold } from './bow-gold.js?v=6';
 
@@ -467,22 +466,16 @@ class GuanyinWorldApp {
     this._setNavDrawerOpen = setDrawerOpen;
 
     if (drawerList) {
-      // 抽屉步骤文案按用户截图单独使用，不影响 HUD 与其他板块的动作词。
-      const drawerSteps = [
-        '第一重 · 云山远眺',
-        '第二重 · 入山涤虑',
-        '第三重 · 捧莲许愿',
-        '第四重 · 燃香朝礼',
-        '第五重 · 梵音跟诵',
-        '第六重 · 笔墨写经',
-        '第七重 · 栖心私院',
-      ];
+      // 每一重只保留一个名字（场景名），抽屉里序号与名字各占一栏，不再并列两套名称
+      const drawerSteps = ['第一重', '第二重', '第三重', '第四重', '第五重', '第六重', '第七重'];
       drawerList.innerHTML = '';
       REALMS.forEach((realm, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `nav-drawer-realm-btn ${idx === this.realmIdx ? 'active' : ''}`;
-        btn.innerHTML = `<small>${drawerSteps[idx]}</small><strong>${realm.name}</strong>`;
+        // 抽屉里只放「第X重 + 动作」，与页面其他位置不重复
+        const action = realm.step.split('·')[1].trim();
+        btn.innerHTML = `<small>${drawerSteps[idx]} ${action}</small><strong>${realm.name}</strong>`;
         btn.addEventListener('click', () => {
           setDrawerOpen(false);
           this.goToRealm(idx);
@@ -811,7 +804,7 @@ class GuanyinWorldApp {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `axis-node ${idx === 0 ? 'active' : ''}`;
-      btn.textContent = `${numerals[idx]}·${r.shortName}`;
+      btn.textContent = `${numerals[idx]}·${r.name}`;
       btn.addEventListener('click', () => this.goToRealm(idx));
       axis.appendChild(btn);
     });
@@ -1114,7 +1107,7 @@ class GuanyinWorldApp {
 
   async _loadFullLotusSutra() {
     try {
-      const resp = await fetch(assetUrl('data/miaofa-lianhua-jing.json?v=15'));
+      const resp = await fetch(assetUrl('data/miaofa-lianhua-jing.json?v=17'));
       this.lotusSutra = await resp.json();
       if (!this.lotusSutra.chapters.some((c) => c.no === HEART_SUTRA_CHAPTER.no)) {
         this.lotusSutra.chapters = [HEART_SUTRA_CHAPTER, ...this.lotusSutra.chapters];
@@ -1758,7 +1751,14 @@ class GuanyinWorldApp {
     document.getElementById('openLampWallBtn').addEventListener('click', () => {
       this._renderLampWall();
       this._openModal('lampWallModal');
+      this._syncLampVowState();
     });
+
+    // 愿笺：有字则灭掉空态高亮，无字则亮起，引导先落笔再点灯
+    const lampVowInputEl = document.getElementById('lampVowInput');
+    if (lampVowInputEl) {
+      lampVowInputEl.addEventListener('input', () => this._syncLampVowState());
+    }
 
     document.getElementById('prevLampWallBtn').addEventListener('click', () => {
       if (this.lampWallPage > 0) {
@@ -2048,219 +2048,8 @@ class GuanyinWorldApp {
     }
   }
 
-  /**
-   * 光斑：把光打散成一片片不规则的亮斑，落在鎏金佛身与背光上，
-   * 各自以不同节奏明灭——没有圈、没有轮廓，只有"光在皮肤上跳"。
-   * 佛脸始终保持干净：落在面部保留区内的光斑直接丢弃。
-   */
-  _paintSanctuaryLightSpots(effects, tier, reducedMotion) {
-    const layer = effects.querySelector('.sanctuary-bow-spots');
-    if (!layer) return;
-    layer.replaceChildren();
 
-    const cs = getComputedStyle(effects);
-    const num = (name, fallback) => {
-      const raw = parseFloat(cs.getPropertyValue(name));
-      return Number.isFinite(raw) ? raw : fallback;
-    };
-    const lx = num('--light-x', 50);
-    const ly = num('--light-y', 28);
-    const fx = num('--face-x', 50);
-    const fy = num('--face-y', 34);
-    const frx = num('--face-rx', 9);
-    const fry = num('--face-ry', 6);
 
-    const count = [8, 13, 20][tier - 1];
-    let seed = 9071987 + tier * 131;
-    const rnd = () => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed / 2147483648;
-    };
-    const blobPart = () => (34 + rnd() * 36).toFixed(0);
-
-    let placed = 0;
-    let guard = 0;
-    while (placed < count && guard < count * 14) {
-      guard += 1;
-      // 主要落在佛身（胸腹、双肩、膝上与莲座），少数贴在背光边缘，避开地面与天花
-      const bandTop = num('--spot-top', ly + 4);
-      const bandBottom = num('--spot-bottom', ly + 31);
-      const spread = num('--spot-spread', 38);
-      const halos = num('--spot-halo', 1) > 0;
-      const onBody = !halos || rnd() < 0.66;
-      const x = lx + (rnd() - 0.5) * (onBody ? spread : spread + 8);
-      const y = onBody
-        ? bandTop + rnd() * Math.max(4, bandBottom - bandTop)
-        : ly - 7 + rnd() * 13;
-      if (x < 12 || x > 88 || y < 8 || y > 86) continue;
-      const nx = (x - fx) / frx;
-      const ny = (y - fy) / fry;
-      if (nx * nx + ny * ny < 1) continue;
-      // 连头顶宝冠一起留白，避免光斑落在额头上
-      const hx = (x - fx) / (frx * 1.35);
-      const hy = (y - (fy - 3)) / (fry * 1.75);
-      if (hx * hx + hy * hy < 1) continue;
-      placed += 1;
-
-      const size = 11 + rnd() * 24;
-      const spot = document.createElement('span');
-      spot.className = 'sanctuary-bow-spot';
-      spot.style.left = `${x.toFixed(2)}%`;
-      spot.style.top = `${y.toFixed(2)}%`;
-      spot.style.setProperty('--spot-size', `${size.toFixed(1)}px`);
-      spot.style.setProperty('--spot-ratio', (1.05 + rnd() * 0.9).toFixed(2));
-      spot.style.setProperty('--blob', `${blobPart()}% ${blobPart()}% ${blobPart()}% ${blobPart()}% / ${blobPart()}% ${blobPart()}% ${blobPart()}% ${blobPart()}%`);
-      layer.append(spot);
-
-      const peak = 0.55 + rnd() * 0.4;
-      if (reducedMotion) {
-        spot.animate([{ opacity: 0 }, { opacity: peak * 0.6 }, { opacity: 0 }],
-          { delay: rnd() * 900, duration: 2200, fill: 'both' });
-        continue;
-      }
-      const spin = (rnd() - 0.5) * 10;
-      spot.animate([
-        { opacity: 0, transform: `translate(-50%, -50%) scale(0.82) rotate(0deg)` },
-        { opacity: peak, offset: 0.22, transform: `translate(-50%, -50%) scale(1.02) rotate(${spin / 2}deg)`, easing: 'ease-out' },
-        { opacity: peak * 0.16, offset: 0.5 },
-        { opacity: peak * 0.86, offset: 0.72, transform: `translate(-50%, -50%) scale(1.06) rotate(${spin}deg)` },
-        { opacity: 0, transform: `translate(-50%, -50%) scale(0.94) rotate(${spin * 1.4}deg)` },
-      ], {
-        delay: rnd() * 420 + (placed % 4) * 60,
-        duration: 780 + rnd() * 760,
-        iterations: [2, 3, 4][tier - 1],
-        fill: 'both',
-      });
-    }
-  }
-
-  /**
-   * 闪烁光环：沿圣像头光/背光排一圈金星，各自以不同节奏明灭，
-   * 三次朝拜越多越密，形成"光在闪"而不是"雾在罩"。
-   */
-  _sparkSanctuaryHalo(effects, tier, reducedMotion) {
-    const layer = effects.querySelector('.sanctuary-bow-sparks');
-    if (!layer) return;
-    layer.replaceChildren();
-
-    const rect = effects.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-
-    const cs = getComputedStyle(effects);
-    const pct = (name, fallback) => {
-      const raw = parseFloat(cs.getPropertyValue(name));
-      return Number.isFinite(raw) ? raw : fallback;
-    };
-    const cx = (pct('--light-x', 50) / 100) * rect.width;
-    const cy = (pct('--light-y', 28) / 100) * rect.height;
-    const rx = (pct('--spark-rx', 21) / 100) * rect.width;
-    const ry = (pct('--spark-ry', 14) / 100) * rect.height;
-
-    const count = [12, 20, 30][tier - 1];
-    const flashes = [3, 4, 6][tier - 1];
-
-    for (let i = 0; i < count; i += 1) {
-      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.2;
-      const radial = 0.9 + Math.random() * 0.22;
-      const x = cx + Math.cos(angle) * rx * radial;
-      const y = cy + Math.sin(angle) * ry * radial;
-      const size = 2.2 + Math.random() * (tier === 3 ? 4.4 : 2.8);
-
-      const spark = document.createElement('span');
-      spark.className = 'sanctuary-bow-spark';
-      spark.style.left = `${x}px`;
-      spark.style.top = `${y}px`;
-      spark.style.marginLeft = `${-size / 2}px`;
-      spark.style.marginTop = `${-size / 2}px`;
-      spark.style.setProperty('--spark-size', `${size}px`);
-      layer.append(spark);
-
-      if (reducedMotion) {
-        spark.animate([{ opacity: 0 }, { opacity: 0.65 }, { opacity: 0 }],
-          { delay: 200 + Math.random() * 900, duration: 1600, fill: 'both' });
-        continue;
-      }
-
-      spark.animate([
-        { opacity: 0, transform: 'scale(0.35)' },
-        { opacity: 1, offset: 0.34, transform: 'scale(1)' },
-        { opacity: 0.06, offset: 0.62, transform: 'scale(0.7)' },
-        { opacity: 0.92, offset: 0.84, transform: 'scale(1.1)' },
-        { opacity: 0, transform: 'scale(0.45)' },
-      ], {
-        delay: Math.random() * 900 + (i % 5) * 55,
-        duration: 620 + Math.random() * 520,
-        iterations: flashes,
-        fill: 'both',
-      });
-    }
-  }
-
-  /**
-   * 第三拜圆满洒金：金屑从佛前上方错落飘落、微微旋身，落向供台前的地面，
-   * 分三波连续洒下，形成真实的"金屑散落"层次，而不是原地明灭。
-   */
-  _diffuseSanctuaryGold(glints, reducedMotion) {
-    // 第三次叩拜：金屑沿造像轮廓散开——不是从某一点喷出，
-    // 而是从佛身四周浮起、向外飘散并缓缓落下。
-    const rect = glints.getBoundingClientRect();
-    const stageW = rect.width || 340;
-    const stageH = rect.height || 420;
-    const cs = getComputedStyle(glints.parentElement);
-    const pct = (name, fallback) => {
-      const raw = parseFloat(cs.getPropertyValue(name));
-      return Number.isFinite(raw) ? raw : fallback;
-    };
-    const ax = pct('--aura-x', 50);
-    const ay = pct('--aura-y', 36);
-    const arx = pct('--aura-rx', 26);
-    const ary = pct('--aura-ry', 24);
-
-    // 光屑层的坐标系（.is-raining：left 50%、width 92%、top 10%、height 68%）
-    const toStageX = (x) => ((x - 4) / 92) * 100;
-    const toStageY = (y) => ((y - 10) / 68) * 100;
-
-    const total = 24;
-    for (let i = 0; i < total; i += 1) {
-      const angle = (i / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
-      const ring = 0.86 + Math.random() * 0.26;
-      const startX = ax + Math.cos(angle) * arx * ring * (0.82 + Math.random() * 0.3);
-      const startY = ay + Math.sin(angle) * ary * ring * (0.86 + Math.random() * 0.26);
-      const reach = Math.max(stageW, stageH) * (0.1 + Math.random() * 0.3);
-      const dx = Math.cos(angle) * reach;
-      const dy = Math.sin(angle) * reach * 0.66 + reach * 0.34;
-      const size = 1.5 + Math.random() * 2.2;
-      const spin = (Math.random() - 0.5) * 220;
-
-      const fleck = document.createElement('span');
-      fleck.className = 'sanctuary-bow-fleck';
-      fleck.style.left = `${toStageX(startX).toFixed(2)}%`;
-      fleck.style.top = `${toStageY(startY).toFixed(2)}%`;
-      fleck.style.setProperty('--fleck-size', `${size.toFixed(1)}px`);
-      fleck.style.setProperty('--fleck-angle', '0deg');
-      glints.append(fleck);
-
-      const delay = 240 + (i % 6) * 190 + Math.random() * 620;
-      const dur = 4200 + Math.random() * 1800;
-
-      if (reducedMotion) {
-        fleck.animate([
-          { opacity: 0 },
-          { opacity: 0.5, offset: 0.3 },
-          { opacity: 0 },
-        ], { delay: delay * 0.6, duration: 2000, fill: 'both' });
-        continue;
-      }
-
-      fleck.animate([
-        { opacity: 0, transform: 'translate3d(0, 0, 0) scale(0.6) rotate(0deg)', easing: 'cubic-bezier(0.2, 0.6, 0.3, 1)' },
-        { opacity: 0.26, offset: 0.16, transform: 'translate3d(0, 0, 0) scale(1)' },
-        { opacity: 0.20, offset: 0.5, easing: 'cubic-bezier(0.25, 0.46, 0.32, 0.96)' },
-        { opacity: 0.12, offset: 0.78 },
-        { opacity: 0, transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.9) rotate(${spin.toFixed(0)}deg)` },
-      ], { delay, duration: dur, fill: 'both' });
-    }
-  }
 
   _completeOneBow() {
     const stepInfo = BOW_STEPS[this.bowStepIdx];
@@ -2288,6 +2077,26 @@ class GuanyinWorldApp {
 
     this.bowStepIdx = completedTier % BOW_STEPS.length;
     document.getElementById('bowBtnLabel').textContent = ['初拜', '再拜', '三拜'][this.bowStepIdx];
+  }
+
+  /* 供灯引导：愿笺空/有字的状态同步，以及未落笔就点龛时的轻提示 */
+  _syncLampVowState() {
+    const block = document.getElementById('lampVowBlock');
+    const input = document.getElementById('lampVowInput');
+    if (!block || !input) return;
+    block.classList.toggle('is-empty', !input.value.trim());
+  }
+
+  _nudgeLampVow() {
+    const block = document.getElementById('lampVowBlock');
+    const input = document.getElementById('lampVowInput');
+    if (!block || !input) return;
+    block.classList.add('is-empty', 'is-warn');
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    setTimeout(() => block.classList.remove('is-warn'), 520);
+    vibrate(12);
+    this.showToast('请先在愿笺写下祈愿，再点选龛位供灯');
   }
 
   _renderLampWall() {
@@ -2331,7 +2140,12 @@ class GuanyinWorldApp {
           this.showToast(`同修「${preset.owner}」供灯：${preset.vow}`);
           return;
         }
-        const vow = document.getElementById('lampVowInput').value.trim() || '愿心生光明，阖家平安';
+        const vowInput = document.getElementById('lampVowInput');
+        const vow = vowInput.value.trim();
+        if (!vow) {
+          this._nudgeLampVow();
+          return;
+        }
         this.state.userLamps.push({ slot, vow, date: formatDate() });
         this._markDailyTask('wish');
         saveState(this.state);
@@ -2360,33 +2174,71 @@ class GuanyinWorldApp {
     const resultStep = document.getElementById('oracleResultStep');
     const wrap = document.getElementById('oracleCylinderWrap');
     const slipEl = document.getElementById('oracleFlyingSlip');
-    const fill = document.getElementById('oracleShakeFill');
+    const stage = document.getElementById('oracleCylinderStage');
     const status = document.getElementById('oracleShakeStatus');
     const btn = document.getElementById('shakeOracleBtn');
     if (shakeStep) shakeStep.style.display = 'flex';
     if (resultStep) resultStep.style.display = 'none';
     if (wrap) wrap.classList.remove('shaking');
+    if (stage) {
+      stage.classList.remove('is-shaking');
+      stage.style.setProperty('--hold', '0');
+    }
     if (slipEl) slipEl.classList.remove('ejecting');
-    if (fill) fill.style.width = '0%';
-    if (status) status.textContent = '默念心中所问之事，按住下方按钮或轻摇手机，静候灵签跃出。';
+    if (status) status.textContent = '默念心中所问之事，长按下方木牌摇动签筒；亦可轻摇手机，静候灵签跃出。';
     if (btn) {
       btn.disabled = false;
-      btn.textContent = '按住摇动签筒 · 诚心出签';
+      btn.classList.remove('is-holding');
+      btn.classList.add('is-idle');
+      btn.style.setProperty('--hold', '0');
+      const labelEl = btn.querySelector('.oracle-hold-label');
+      const subEl = btn.querySelector('.oracle-hold-sub');
+      if (labelEl) labelEl.textContent = '长按摇筒';
+      if (subEl) subEl.textContent = '诚心祈问 · 静候灵签';
     }
   }
 
   _initOracleShakeControls() {
     const btn = document.getElementById('shakeOracleBtn');
+    const stage = document.getElementById('oracleCylinderStage');
     const wrap = document.getElementById('oracleCylinderWrap');
-    const fill = document.getElementById('oracleShakeFill');
     const status = document.getElementById('oracleShakeStatus');
     const redrawBtn = document.getElementById('redrawOracleBtn');
     const exportBtn = document.getElementById('exportOraclePosterBtn');
     if (!btn) return;
 
+    // 签文字号：A− / A＋ 微调，窗口尺寸变化后重新收口
+    const fontMinus = document.getElementById('oracleFontMinus');
+    const fontPlus = document.getElementById('oracleFontPlus');
+    if (fontMinus) fontMinus.addEventListener('click', () => this._adjustOracleFont(-0.08));
+    if (fontPlus) fontPlus.addEventListener('click', () => this._adjustOracleFont(0.08));
+    if (!this._oracleResizeBound) {
+      this._oracleResizeBound = true;
+      let pending = 0;
+      window.addEventListener('resize', () => {
+        const step = document.getElementById('oracleResultStep');
+        if (!step || step.style.display === 'none') return;
+        cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(() => this._fitOracleVerse());
+      });
+    }
+    const labelEl = btn.querySelector('.oracle-hold-label');
+    const subEl = btn.querySelector('.oracle-hold-sub');
+
     let power = 0;
     let heldFinished = false;
     let lastSoundAt = 0;
+
+    const setLabel = (main, sub) => {
+      if (labelEl) labelEl.textContent = main;
+      if (subEl) subEl.textContent = sub;
+    };
+    // 长按力度以香火晕浓淡与签筒起伏体现，不再用数字进度条
+    const setHold = (value) => {
+      const p = Math.max(0, Math.min(1, value));
+      btn.style.setProperty('--hold', p.toFixed(3));
+      if (stage) stage.style.setProperty('--hold', p.toFixed(3));
+    };
 
     const finishShake = () => {
       if (this._oracleShaking === 'ejecting') return;
@@ -2395,9 +2247,11 @@ class GuanyinWorldApp {
       this._oracleShaking = 'ejecting';
       heldFinished = true;
       btn.disabled = true;
-      btn.textContent = '灵签跃出中…';
-      if (fill) fill.style.width = '100%';
+      btn.classList.remove('is-holding', 'is-idle');
+      if (stage) stage.classList.remove('is-shaking');
       if (wrap) wrap.classList.remove('shaking');
+      setLabel('灵签跃出', '一签落案 · 正在展卷');
+      setHold(1);
       if (status) status.textContent = '一签落案，正为您展阅宋韵白描签纸……';
 
       const slipEl = document.getElementById('oracleFlyingSlip');
@@ -2419,26 +2273,28 @@ class GuanyinWorldApp {
       this._oracleShaking = true;
       heldFinished = false;
       power = Math.max(power, 12);
+      btn.classList.remove('is-idle');
+      btn.classList.add('is-holding');
       if (wrap) wrap.classList.add('shaking');
-      if (status) status.textContent = '竹签轻响，默念所愿，继续摇动……';
-      btn.textContent = '正在摇动签筒…';
+      if (stage) stage.classList.add('is-shaking');
+      setHold(power / 100);
+      if (status) status.textContent = '竹签轻响，默念所愿，按住莫松手……';
+      setLabel('摇动签筒', '勿松手 · 静候灵签');
       zenAudio.playBambooShake(0.9);
       vibrate(14);
       lastSoundAt = performance.now();
 
       this._oracleShakeTimer = setInterval(() => {
-        power = Math.min(100, power + 7.5);
-        if (fill) fill.style.width = `${power}%`;
+        power = Math.min(100, power + 6);
+        setHold(power / 100);
         const now = performance.now();
         if (now - lastSoundAt >= 220) {
           zenAudio.playBambooShake(0.75 + (power / 100) * 0.45);
           vibrate(10);
           lastSoundAt = now;
         }
-        if (power >= 100) {
-          finishShake();
-        }
-      }, 65);
+        if (power >= 100) finishShake();
+      }, 70);
     };
 
     const stopShake = () => {
@@ -2446,30 +2302,35 @@ class GuanyinWorldApp {
       clearInterval(this._oracleShakeTimer);
       this._oracleShakeTimer = null;
       this._oracleShaking = false;
+      btn.classList.remove('is-holding');
       if (wrap) wrap.classList.remove('shaking');
+      if (stage) stage.classList.remove('is-shaking');
       if (power >= 45) {
         finishShake();
       } else {
         power = 0;
-        if (fill) fill.style.width = '0%';
-        btn.textContent = '按住摇动签筒 · 诚心出签';
-        if (status) status.textContent = '再稍作摇动片刻，或直接轻点按钮诚心出签。';
+        setHold(0);
+        btn.classList.add('is-idle');
+        setLabel('长按摇筒', '诚心祈问 · 静候灵签');
+        if (status) status.textContent = '再长按片刻，摇足三息，灵签方出。';
       }
     };
 
     btn.addEventListener('pointerdown', (e) => {
       if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
       startShake();
     });
     window.addEventListener('pointerup', stopShake);
     window.addEventListener('pointercancel', stopShake);
 
-    // 键盘回车或轻点一键完成摇签动画（兼顾无障碍与桌面快捷操作）
+    // 键盘回车（无障碍）：一次按到底，直接演完摇签
     btn.addEventListener('click', (e) => {
       if (heldFinished || this._oracleShaking) return;
-      if (e.detail === 0 || power < 45) {
-        power = 20;
+      if (e.detail === 0) {
+        power = 100;
         startShake();
+        finishShake();
       }
     });
 
@@ -2487,7 +2348,8 @@ class GuanyinWorldApp {
       if (mag > 21 && now - lastMotionAt > 260) {
         lastMotionAt = now;
         power = Math.min(100, power + 34);
-        if (fill) fill.style.width = `${power}%`;
+        setHold(power / 100);
+        if (stage) stage.classList.add('is-shaking');
         if (wrap) {
           wrap.classList.add('shaking');
           setTimeout(() => { if (this._oracleShaking !== true) wrap.classList.remove('shaking'); }, 320);
@@ -2513,6 +2375,52 @@ class GuanyinWorldApp {
         }
       });
     }
+  }
+
+  _oracleVerseScale() {
+    const scale = Number(this.state.oracleFontScale);
+    return Number.isFinite(scale) && scale > 0 ? Math.min(1.8, Math.max(0.7, scale)) : 1;
+  }
+
+  _fitOracleVerse() {
+    const wrap = document.getElementById('oracleVerse');
+    if (!wrap) return;
+    const lines = [...wrap.querySelectorAll('.oracle-verse-line')];
+    if (!lines.length) return;
+    const cs = getComputedStyle(wrap);
+    const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const avail = Math.max(120, wrap.clientWidth - pad - 4);
+    const widest = Math.max(...lines.map((el) => Array.from(el.textContent).length));
+    // 中文近似「一字宽 = 一个字号」，再留 6% 余量给字距
+    const byWidth = avail / Math.max(1, widest * 1.06);
+    // 自适应上限：保证一句一行时的最大字号；默认留一成余量，便于 A+ 继续放大
+    const fit = Math.min(34, Math.max(13, byWidth));
+    const factor = Math.min(1, Math.max(0.6, this._oracleVerseScale() * 0.95));
+    const base = fit * factor;
+    wrap.style.setProperty('--oracle-verse-size', `${base.toFixed(1)}px`);
+    lines.forEach((el) => {
+      el.style.fontSize = '';
+    });
+    // 个别行（含标点）仍溢出时单独收，保证始终一句一行
+    lines.forEach((el) => {
+      let size = base;
+      let guard = 0;
+      while (el.scrollWidth > el.clientWidth + 1 && size > 11 && guard < 60) {
+        size -= 0.5;
+        el.style.fontSize = `${size.toFixed(1)}px`;
+        guard += 1;
+      }
+    });
+  }
+
+  _adjustOracleFont(delta) {
+    const next = Math.round(Math.min(1.2, Math.max(0.6, this._oracleVerseScale() + delta)) * 100) / 100;
+    this.state.oracleFontScale = next;
+    saveState(this.state);
+    this._fitOracleVerse();
+    const factor = Math.min(1, Math.max(0.6, next * 0.95));
+    if (delta > 0 && factor >= 0.999) this.showToast('已是单行最大字号');
+    else this.showToast(`签文字号 ${Math.round(factor * 100)}%`);
   }
 
   _drawOracleSlip() {
@@ -2557,7 +2465,12 @@ class GuanyinWorldApp {
     document.getElementById('oracleNo').textContent = `宋韵白描观音灵签 · ${slipNo}`;
     document.getElementById('oracleTitle').textContent = slipTitle;
     const verseEl = document.getElementById('oracleVerse');
-    verseEl.innerHTML = this._escape(slipVerse).replace(/\n/g, '<br>');
+    const verseLines = String(slipVerse).split('\n').map((line) => line.trim()).filter(Boolean);
+    verseEl.innerHTML = verseLines
+      .map((line) => `<span class="oracle-verse-line">${this._escape(line)}</span>`)
+      .join('');
+    // 等弹窗布局落定后再按容器宽度收字号，避免量到 0 宽度
+    requestAnimationFrame(() => this._fitOracleVerse());
 
     const sourceEl = document.getElementById('oracleSource');
     if (slip.source) {
@@ -2834,6 +2747,17 @@ class GuanyinWorldApp {
       }
       if (audio.ended) audio.currentTime = this.chapterWindow.start * audio.duration;
       if (audio.error) audio.load();
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) {
+        // 领诵音轨仍在整轨预取（Blob 化后才能拖动定位），先等它就绪再播
+        playBtn.textContent = '载入领诵…';
+        this._setChantStatus('正在载入领诵音轨…');
+        await zenAudio.whenChantReady();
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) await zenAudio.waitChantPlayable();
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) {
+          this._handleChantTrackFailure('音轨未就绪');
+          return;
+        }
+      }
       playBtn.textContent = '取消准备';
       this._setChantStatus('正在准备领诵…');
       try {
@@ -2914,6 +2838,14 @@ class GuanyinWorldApp {
         const ratio = Math.max(0, Math.min(1, localSec / winDurSec));
         document.getElementById('chantTimeCur').textContent = formatClock(localSec);
         range.value = Math.round(ratio * 1000);
+        // rAF 在后台标签页会被浏览器降频/停摆，timeupdate 作为低频兜底，保证高亮不掉队
+        if (zenAudio.chantRequested) {
+          try {
+            this._syncWordByWord();
+          } catch (error) {
+            console.warn('[chant] 字幕高亮同步异常', error);
+          }
+        }
       }
     });
 
@@ -2977,6 +2909,9 @@ class GuanyinWorldApp {
         this._syncWordByWord();
       }
     });
+
+    const alignModeBtn = document.getElementById('chantAlignModeBtn');
+    if (alignModeBtn) alignModeBtn.addEventListener('click', () => this._toggleAlignMode());
 
     document.getElementById('prevParaBtn').addEventListener('click', () => {
       this._jumpToSentence(Math.max(0, this.activeSentIdx - 1));
@@ -3128,7 +3063,7 @@ class GuanyinWorldApp {
           span.textContent = displayText;
         }
         const sIdx = this.sentences.length;
-        span.addEventListener('click', () => this._jumpToSentence(sIdx));
+        span.addEventListener('click', () => this._handleSentenceClick(sIdx));
         pDiv.appendChild(span);
 
         this.sentences.push({
@@ -3157,6 +3092,7 @@ class GuanyinWorldApp {
 
     scrollBox.scrollTop = 0;
     this.chantTiming = [];
+    this._timingSelfHealed = false;
     this._updateCalibrationTag();
     this._setChantStatus('');
     this._renderActiveSentenceWordHighlight(0, -1, false, false);
@@ -3210,10 +3146,16 @@ class GuanyinWorldApp {
 
   _getCalibrationOffsetSec() {
     const key = this._getCalibrationKey();
-    if (typeof this.state.chantCalibrations[key] === 'number') {
-      return this.state.chantCalibrations[key];
+    const saved = this.state.chantCalibrations[key];
+    // 只接受合理区间内的历史校准值：极端值会把整篇压缩进最后几十秒，
+    // 表现为「高亮不跟读、直接跳到末尾」。
+    if (typeof saved === 'number' && Number.isFinite(saved) && Math.abs(saved) <= 60) {
+      return saved;
     }
-    // 粤语分品录音开头约有 8 秒报品题，默认微调 -8 秒让第一句精准落点
+    if (typeof saved === 'number') delete this.state.chantCalibrations[key];
+    // 有逐句对齐表的品，表里已包含开头报品题，偏移默认 0
+    if (CHANT_TABLES[this._getAnchorKey()]) return 0;
+    // 其余粤语分品录音开头约有 8 秒报品题，默认微调 -8 秒让第一句精准落点
     return this.chantDialect === 'cantonese' ? -8 : 0;
   }
 
@@ -3278,6 +3220,32 @@ class GuanyinWorldApp {
       anchors.length ? `已标记 ${anchors.length} 句，其余句子按相邻标记估算。` : '当前字幕按录音时长估算。';
   }
 
+  _handleSentenceClick(index) {
+    const audio = zenAudio.chantAudio;
+    // 逐句对齐模式：点哪句就把那句的起点记成当前播放位置（只校准，不跳转）
+    if (this.chantAlignMode && Number.isFinite(audio.duration) && audio.duration > 0
+      && this.chantDialect !== 'mandarin_ai') {
+      const target = document.getElementById('chantAnchorTarget');
+      if (target) target.value = String(index);
+      this._markChantSentence();
+      return;
+    }
+    this._jumpToSentence(index);
+  }
+
+  _toggleAlignMode() {
+    this.chantAlignMode = !this.chantAlignMode;
+    const btn = document.getElementById('chantAlignModeBtn');
+    if (btn) {
+      btn.textContent = `逐句对齐：${this.chantAlignMode ? '开' : '关'}`;
+      btn.classList.toggle('active', this.chantAlignMode);
+      btn.setAttribute('aria-pressed', String(this.chantAlignMode));
+    }
+    this.showToast(this.chantAlignMode
+      ? '逐句对齐已开：听到哪句就点哪句，只记时间不跳转'
+      : '逐句对齐已关：点句子恢复为跳转播放');
+  }
+
   _markChantSentence() {
     const audio = zenAudio.chantAudio;
     const target = Number(document.getElementById('chantAnchorTarget').value);
@@ -3289,28 +3257,85 @@ class GuanyinWorldApp {
       this.showToast('此时间点与前后标记顺序冲突');
       return;
     }
+    const span = audio.duration * (this.chapterWindow.end - this.chapterWindow.start);
+    if (sanitizeChantAnchors(this.sentences, span, this._getCalibrationOffsetSec(), anchors).dropped > 0) {
+      this.showToast('这句与当前音频进度相差太大，未记录；请先拖到该句所在位置再标记');
+      return;
+    }
     this._saveChantAnchors(anchors);
     this.showToast(`已标记第 ${target + 1} 句起点 · ${formatClock(time)}`);
   }
 
   _rebuildChantTiming() {
     const audio = zenAudio.chantAudio;
-    this.chantTiming = buildChantTiming(
-      this.sentences,
-      audio.duration * (this.chapterWindow.end - this.chapterWindow.start),
-      this._getCalibrationOffsetSec(),
-      this._getChantAnchors(),
-    );
+    const span = audio.duration * (this.chapterWindow.end - this.chapterWindow.start);
+    this.chantTimingDuration = Number.isFinite(span) && span > 0 ? span : 0;
+    const offset = this._getCalibrationOffsetSec();
+    const raw = this._getChantAnchors();
+    const { anchors, dropped } = sanitizeChantAnchors(this.sentences, span, offset, raw);
+    // 失效锚点会把整篇挤进几十秒（高亮狂跳到末尾），这里直接清掉并落盘，避免反复踩坑
+    // 一组标记里只要有一条失效，整组都不可信：全部作废，回到按时长估算
+    const safe = dropped > 0 ? [] : anchors;
+    if (dropped > 0) {
+      this._saveSanitizedAnchors(safe, dropped);
+    }
+    const table = this._getChantTable(span);
+    if (table) {
+      // 有逐句对齐表：直接用它，标记点作为微调叠加，精度优于按时长估算
+      this.chantTiming = applyTableAnchors(table.starts, safe, span)
+        .map((sec) => Math.max(0, sec - offset));
+      return;
+    }
+    this.chantTiming = buildChantTiming(this.sentences, span, offset, safe);
+  }
+
+  _getChantTable(span) {
+    const table = CHANT_TABLES[this._getAnchorKey()];
+    if (!table || !Number.isFinite(span) || span <= 0) return null;
+    if (Math.abs(table.duration - span) > 1.5) return null;
+    if (table.starts.length !== this.sentences.length) return null;
+    return table;
+  }
+
+  _saveSanitizedAnchors(anchors, dropped, silent = false) {
+    if (this.chantDialect === 'custom_local') {
+      this.importedChantAnchors = anchors;
+    } else {
+      this.state.chantAnchors ||= {};
+      this.state.chantAnchors[this._getAnchorKey()] = anchors;
+      saveState(this.state);
+    }
+    this._syncAnchorForm();
+    if (!silent) this.showToast(`已清理 ${dropped} 个失效的句子标记，字幕恢复按时长跟随`);
   }
 
   _startSubtitleRaf() {
     this._stopSubtitleRaf();
     const tick = () => {
+      this.subtitleRaf = null;
       if (zenAudio.chantAudio.paused) return;
-      this._syncWordByWord();
+      // 单帧异常不能终止整条跟随链，否则高亮会停住而音频继续走
+      try {
+        this._syncWordByWord();
+      } catch (error) {
+        console.warn('[chant] 字幕高亮同步异常', error);
+      }
       this.subtitleRaf = requestAnimationFrame(tick);
     };
     this.subtitleRaf = requestAnimationFrame(tick);
+    if (!this._subtitleVisibilityBound) {
+      this._subtitleVisibilityBound = true;
+      // 切回前台时 rAF 可能已被浏览器丢弃，重新起跟随链并立即对齐
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden || !zenAudio.chantRequested) return;
+        try {
+          this._syncWordByWord();
+        } catch (error) {
+          console.warn('[chant] 字幕高亮同步异常', error);
+        }
+        this._startSubtitleRaf();
+      });
+    }
   }
 
   _stopSubtitleRaf() {
@@ -3322,13 +3347,39 @@ class GuanyinWorldApp {
 
   _syncWordByWord() {
     const audio = zenAudio.chantAudio;
-    if (!audio.duration || this.sentences.length === 0) return;
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0 || this.sentences.length === 0) return;
 
-    const time = audio.currentTime - audio.duration * this.chapterWindow.start;
-    const starts = this.chantTiming?.length ? this.chantTiming : [];
-    if (!starts.length) return;
+    const win = this.chapterWindow;
+    const span = audio.duration * (win.end - win.start);
+    // 时间轴与当前音轨/当前品必须同源；任何一项不匹配就重建，避免沿用旧时长把整篇压到末尾
+    const stale = !this.chantTiming?.length
+      || Math.abs((this.chantTimingDuration || 0) - span) > 1
+      || this.chantTiming.length !== this.sentences.length;
+    if (stale) {
+      this._rebuildChantTiming();
+      if (!this.chantTiming?.length) return;
+    }
+
+    const time = audio.currentTime - audio.duration * win.start;
+    // 自愈：音频还在一半以内，字幕却已顶到末句 —— 句标记把时间轴压扁了，整组作废重算
+    if (!this._timingSelfHealed && span > 0 && time / span < 0.6
+      && (this._getChantAnchors() || []).length > 0) {
+      const starts0 = this.chantTiming;
+      const next0 = starts0.findIndex((start) => start > time);
+      const idx0 = next0 === -1 ? starts0.length - 1 : next0 - 1;
+      if (idx0 >= this.sentences.length - 1) {
+        this._timingSelfHealed = true;
+        this._saveSanitizedAnchors([], 0, true);
+        this._rebuildChantTiming();
+        return this._syncWordByWord();
+      }
+    }
+    const starts = this.chantTiming;
     const next = starts.findIndex((start) => start > time);
-    const sIdx = Math.max(0, next === -1 ? starts.length - 1 : next - 1);
+    const sIdx = Math.min(
+      this.sentences.length - 1,
+      Math.max(0, next === -1 ? starts.length - 1 : next - 1),
+    );
     if (sIdx !== this.activeSentIdx || this.activeCharIdx !== -1) {
       this._renderActiveSentenceWordHighlight(sIdx, -1, sIdx !== this.activeSentIdx);
     }
@@ -3596,8 +3647,14 @@ class GuanyinWorldApp {
       const winStartSec = audio.duration * win.start;
       const winDurSec = Math.max(1, audio.duration * (win.end - win.start));
       const position = this.chantTiming?.[sIdx] ?? (sent.startRatio * winDurSec - this._getCalibrationOffsetSec());
-      const targetSec = winStartSec + position;
-      audio.currentTime = Math.max(0, Math.min(audio.duration - 0.01, targetSec));
+      const targetSec = Math.max(0, Math.min(audio.duration - 0.01, winStartSec + position));
+      audio.currentTime = targetSec;
+      // 音轨若不可定位（服务端不支持分段 Range），currentTime 会被钳回原处，
+      // 此时必须把高亮拉回真实位置，否则文字会停在末尾而声音还在开头。
+      if (Math.abs(audio.currentTime - targetSec) > 1.5) {
+        this.showToast('当前音轨暂不支持跳转定位，已按实际进度对齐');
+        this._syncWordByWord();
+      }
     } else {
       this.pendingAudioSentence = sIdx;
     }
@@ -3783,16 +3840,111 @@ class GuanyinWorldApp {
         ? this.copyCanvas.verseText.slice(0, 18) + (total > 18 ? '……' : '')
         : `抄写中 · 本页已写完 ${done} / ${total} 字`;
       this._saveCopyDraft();
-      this.state.copies.unshift({
+      const chapterTitle = ch ? ch.title : '妙法莲华经';
+      const record = {
         id: `cp_${Date.now()}`,
-        verse: `《${ch ? ch.title : '妙法莲华经'}》手写卷：${excerpt}`,
+        verse: `《${chapterTitle}》手写卷：${excerpt}`,
         date: formatDate(),
-      });
+        chapterTitle,
+        excerpt: complete ? this.copyCanvas.verseText : `本页已写完 ${done} / ${total} 字`,
+        progress: complete ? '' : `本页已写完 ${done} / ${total} 字`,
+        complete,
+      };
       this._markDailyTask('copy');
-      saveState(this.state);
-      this._syncUserUI();
       this.showToast('已钤朱砂印，抄经记录收入藏经匣');
+      // 钤印落定后取一帧经卷画布存为缩略图，藏经匣里可回看并下载原卷
+      requestAnimationFrame(() => {
+        record.thumb = this._copyScrollThumb();
+        this.state.copies.unshift(record);
+        this._trimCopyThumbs();
+        saveState(this.state);
+        this._syncUserUI();
+      });
     });
+  }
+
+  /* 经卷画布 → 压缩缩略图（JPEG，宽 640），用于藏经匣回看与下载 */
+  _copyScrollThumb() {
+    const src = this.copyCanvas?.canvas;
+    if (!src || !src.width) return '';
+    try {
+      const w = 640;
+      const h = Math.max(1, Math.round((src.height / src.width) * w));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#efe2c6';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(src, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', 0.72);
+    } catch (err) {
+      console.warn('经卷缩略图生成失败', err);
+      return '';
+    }
+  }
+
+  /* 只保留最近 12 卷缩略图，避免本地存储被撑满 */
+  _trimCopyThumbs() {
+    let kept = 0;
+    this.state.copies.forEach((c) => {
+      if (!c.thumb) return;
+      kept += 1;
+      if (kept > 12) delete c.thumb;
+    });
+  }
+
+  async _thumbToCanvas(dataUrl) {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth || 640;
+    c.height = img.naturalHeight || 310;
+    c.getContext('2d').drawImage(img, 0, 0);
+    return c;
+  }
+
+  /* 藏经匣里下载手写经卷长图 */
+  async _exportCopyRecord(idx) {
+    const rec = this.state.copies[idx];
+    if (!rec) return;
+    this.showToast('正在装裱手写经卷长图…');
+    // 与匣内展示同一套字段解析，保证「看到的」和「下载的」同字同体
+    const legacy = /^《(.+?)》手写卷[：:]\s*([\s\S]*)$/.exec(rec.verse || '');
+    const title = rec.chapterTitle || (legacy ? legacy[1] : '妙法蓮華經');
+    const body = rec.excerpt || (legacy ? legacy[2] : rec.verse || '');
+    let source = null;
+    if (rec.thumb) {
+      try {
+        source = await this._thumbToCanvas(rec.thumb);
+      } catch (err) {
+        console.warn('经卷缩略图读取失败', err);
+      }
+    }
+    try {
+      const dataUrl = await renderCopyPoster({
+        sourceCanvas: source,
+        chapterTitle: title,
+        verseExcerpt: body,
+        draftProgress: source ? '' : rec.progress || '',
+        userName: this.state.user?.name || '有缘居士',
+        sealText: getSealText(this.state.user?.name),
+        sealHollow: this.state.user?.sealStyle === 'hollow',
+        dateText: rec.date || formatDate(),
+      });
+      this._openPosterPreview(
+        `手写经卷 · ${title}`,
+        dataUrl,
+        `观自在境抄经_${title}.png`
+      );
+    } catch (err) {
+      console.error('Copy scroll export failed:', err);
+      this.showToast('经卷长图生成稍遇阻滞，请稍后重试');
+    }
   }
 
   _populateCopyRoomSelector() {
@@ -4901,47 +5053,83 @@ class GuanyinWorldApp {
 
   // ---------- 5. 至诚功德回向仪式 ----------
   _initDedicationModal() {
-    const verseEl = document.getElementById('dedicationVerseText');
     const tagsEl = document.getElementById('dedicationTargetTags');
-    const noteInput = document.getElementById('dedicationNoteInput');
+    const previewEl = document.getElementById('dedicationPreviewLine');
+    const selfInput = document.getElementById('dedicationSelfInput');
+    const selfWrap = selfInput?.closest('.dedication-self-wrap');
+    const selfCount = document.getElementById('dedicationSelfCount');
     const confirmBtn = document.getElementById('confirmDedicationBtn');
     if (!tagsEl || !confirmBtn) return;
 
-    if (verseEl) verseEl.textContent = DEDICATION_VERSE;
-
+    // 回向文只出一句：选一个词条，或自己写一句；两者择一，不并列、不叠加附言。
+    const dedicationLine = (target) => `愿以此功德，回向${target}。`;
+    const currentTarget = () => {
+      const first = Array.from(this.dedicationTargets)[0];
+      return first || DEDICATION_TARGETS[0];
+    };
+    const customText = () => (selfInput?.value || '').trim().replace(/[。，、；]+$/, '');
+    const normalizeSelf = (text) => {
+      if (!text) return '';
+      const clean = text.trim().replace(/[。，、；!！]+$/, '');
+      // 已经写成回向句的，原样保留；只写心愿的，补上回向前缀，保证仍然只有一句。
+      if (clean.includes('回向')) return `${clean}。`;
+      return `愿以此功德，回向${clean.replace(/^愿/, '').trim()}。`;
+    };
+    const currentLine = () => (customText() ? normalizeSelf(customText()) : dedicationLine(currentTarget()));
     const updatePreview = () => {
-      const targets = Array.from(this.dedicationTargets);
-      const label = targets.length ? targets.join('、') : '一切众生';
-      const extra = noteInput?.value.trim();
-      const preview = document.getElementById('dedicationPreviewLine');
-      if (preview) {
-        preview.textContent = `谨以「${this.dedicationContextLabel}」清净功德，回向予：${label}${extra ? `（${extra}）` : ''}`;
+      if (!previewEl) return;
+      const line = currentLine();
+      if (previewEl.textContent !== line) {
+        previewEl.textContent = line;
+        previewEl.classList.remove('ink-in');
+        void previewEl.offsetWidth;
+        previewEl.classList.add('ink-in');
       }
+      previewEl.classList.toggle('is-long', line.length > 13);
+      this._fitOneLine(previewEl, window.matchMedia('(max-width: 640px)').matches ? 20 : 24, 13);
+      if (selfWrap) selfWrap.classList.toggle('has-text', customText().length > 0);
     };
     this._updateDedicationPreview = updatePreview;
 
-    DEDICATION_TARGETS.forEach((target) => {
+    // 单选：点选即替换，永远只保留一个词条；自书优先于词条。
+    const chips = DEDICATION_TARGETS.map((target) => {
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = `tag-chip ${this.dedicationTargets.has(target) ? 'active' : ''}`;
+      chip.className = 'tag-chip';
       chip.textContent = target;
+      chip.dataset.target = target;
       chip.addEventListener('click', () => {
-        if (this.dedicationTargets.has(target)) {
-          if (this.dedicationTargets.size > 1) {
-            this.dedicationTargets.delete(target);
-            chip.classList.remove('active');
-          }
-        } else {
-          this.dedicationTargets.add(target);
-          chip.classList.add('active');
-        }
+        this.dedicationTargets = new Set([target]);
+        if (selfInput) selfInput.value = '';
+        chips.forEach((c) => c.classList.toggle('active', c.dataset.target === target));
         updatePreview();
         zenAudio.playWaterDrop();
       });
       tagsEl.appendChild(chip);
+      return chip;
     });
+    chips.forEach((c) => c.classList.toggle('active', c.dataset.target === currentTarget()));
 
-    noteInput?.addEventListener('input', updatePreview);
+    // 自书一句：写入后词条退选，宣纸上即时改为自己写的这一句。
+    const syncCount = () => {
+      const n = (selfInput?.value || '').length;
+      if (selfCount) selfCount.textContent = `${n} / 22`;
+      if (selfWrap) selfWrap.classList.toggle('is-full', n >= 30);
+    };
+    selfInput?.addEventListener('input', () => {
+      const has = customText().length > 0;
+      chips.forEach((c) => c.classList.toggle('active', !has && c.dataset.target === currentTarget()));
+      syncCount();
+      updatePreview();
+    });
+    // 回车即合十回向，不必再去点按钮
+    selfInput?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      // 别让这次回车继续冒泡到「按任意键收起蒙版」的监听
+      event.stopPropagation();
+      confirmBtn.click();
+    });
 
     // 回向圆满蒙版：归档成功后以毛笔手写体呈现整段回向文，点击/按键收起。
     const dedicationVeil = document.getElementById('dedicationVeil');
@@ -4959,17 +5147,18 @@ class GuanyinWorldApp {
         veilEpilogueTimer = setTimeout(() => this._showEpilogue?.(), 500);
       }
     };
-    const showDedicationVeil = (targets, note) => {
+    const showDedicationVeil = (line) => {
       if (!dedicationVeil) {
         setTimeout(() => this._showEpilogue?.(), 900);
         return;
       }
       clearTimeout(veilTimer);
       clearTimeout(veilEpilogueTimer);
-      if (veilVerse) {
-        veilVerse.textContent = '山门常开，灯火长明。\n来去自在，不问归期。';
+      if (veilVerse) veilVerse.textContent = '';
+      if (veilTarget) {
+        veilTarget.textContent = line;
+        this._fitOneLine(veilTarget, window.matchMedia('(max-width: 640px)').matches ? 23 : 36, 14);
       }
-      if (veilTarget) veilTarget.textContent = '愿以此心，回向众生。';
       dedicationVeil.classList.add('visible');
       dedicationVeil.setAttribute('aria-hidden', 'false');
       veilTimer = setTimeout(() => hideDedicationVeil(true), 6200);
@@ -4983,13 +5172,14 @@ class GuanyinWorldApp {
     });
 
     confirmBtn.addEventListener('click', () => {
-      const targets = Array.from(this.dedicationTargets);
-      const note = noteInput?.value.trim() || '';
+      const custom = customText();
+      const line = currentLine();
       const record = {
         id: `ded_${Date.now()}`,
         source: this.dedicationContextLabel,
-        targets,
-        note,
+        targets: custom ? [] : [currentTarget()],
+        text: line,
+        note: '',
         date: formatDate(),
       };
       this.state.dedications = Array.isArray(this.state.dedications) ? this.state.dedications : [];
@@ -4997,58 +5187,112 @@ class GuanyinWorldApp {
       if (this.state.dedications.length > 40) this.state.dedications.pop();
       saveState(this.state);
 
-      if (noteInput) noteInput.value = '';
+      if (selfInput) selfInput.value = '';
+      syncCount();
+      updatePreview();
       this._closeModal('dedicationModal');
       zenAudio.playSingingBowl(240, 4.6);
       setTimeout(() => zenAudio.playSealStamp(), 240);
       vibrate([20, 40, 20]);
-      this.showToast(`已合十回向予「${targets.join('、')}」，功德归档藏经匣`);
-      // 回向圆满：先以毛笔手写蒙版呈现回向文，收起后再安静呈现离境结语。
-      showDedicationVeil(targets, note);
+      this.showToast('已回向 · 功德入藏经匣');
+      // 回向圆满：以毛笔手写蒙版呈现这一句回向文，收起后再安静呈现离境结语。
+      showDedicationVeil(line);
     });
 
     updatePreview();
   }
 
+  /* 单句排版：竖屏窄、字数多时自动收字号，保证一句只占一行 */
+  _fitOneLine(el, maxPx, minPx = 12) {
+    if (!el || !el.textContent.trim()) return;
+    // 一句一行：先强制不断行，再按可用宽度逐步收字号；
+    // 量字期间关掉字号过渡，否则 computed 值滞后会把字号一路收到底。
+    const prevTransition = el.style.transition;
+    el.style.transition = 'none';
+    el.style.whiteSpace = 'nowrap';
+    let size = maxPx;
+    el.style.fontSize = `${size}px`;
+    void el.offsetWidth;
+    const fits = () => el.scrollWidth <= el.clientWidth + 1;
+    let guard = 0;
+    while (!fits() && size > minPx && guard < 90) {
+      size -= 0.5;
+      el.style.fontSize = `${size}px`;
+      guard += 1;
+    }
+    el.dataset.fitSize = size;
+    el.style.transition = prevTransition;
+  }
+
   _openDedicationModal(contextLabel = '日常静修') {
     this.dedicationContextLabel = contextLabel;
-    this._updateDedicationPreview?.();
     this._openModal('dedicationModal');
+    // 弹窗显示后才有真实宽度，此时再做单行收字
+    this._updateDedicationPreview?.();
   }
 
   _renderCollection() {
     const box = document.getElementById('collectionList');
-    const items = [
-      ...this.state.copies.map((c) => ({ type: 'copy', kind: '手写经卷', text: c.verse, date: c.date })),
-      ...this.state.oracles.map((o, idx) => ({ type: 'oracle', oracleIdx: idx, kind: `白描灵签 · ${o.title}`, text: o.verse, date: o.date })),
-      ...(this.state.dedications || []).map((d) => ({
-        type: 'dedication',
-        kind: `功德回向 · ${d.source || '日常静修'}`,
-        text: `回向予：${(d.targets || []).join('、')}${d.note ? ` —— ${d.note}` : ''}`,
-        date: d.date,
-      })),
-    ];
-    document.getElementById('collectionStartCopyBtn').hidden = items.length > 0;
-    if (items.length === 0) {
-      box.innerHTML = `<p style="text-align:center;color:var(--text-mist);padding:30px 0;">藏经匣尚空。抄完一段并钤印，就能在这里找到经卷。</p>`;
+    const copies = this.state.copies.map((c, idx) => ({ type: 'copy', copyIdx: idx, rec: c }));
+    const oracles = this.state.oracles.map((o, idx) => ({ type: 'oracle', oracleIdx: idx, kind: `白描灵签 · ${o.title}`, text: o.verse, date: o.date }));
+    const dedications = (this.state.dedications || []).map((d) => ({
+      type: 'dedication',
+      kind: `功德回向 · ${d.source || '日常静修'}`,
+      text: d.text || `愿以此功德，回向${(d.targets || [])[0] || '一切众生'}。`,
+      date: d.date,
+    }));
+    const total = copies.length + oracles.length + dedications.length;
+    document.getElementById('collectionStartCopyBtn').hidden = total > 0;
+    if (total === 0) {
+      box.innerHTML = `<p class="collection-empty">藏经匣尚空。抄完一段并钤印，就能在这里找到经卷。</p>`;
       return;
     }
     const sealText = getSealText(this.state.user?.name);
     const hollow = this.state.user?.sealStyle === 'hollow' ? 'hollow' : '';
-    box.innerHTML = items
+
+    // 手写经卷：缩略图回看 + 一键下载墨宝长图
+    const copyHtml = copies
+      .map(({ copyIdx, rec }) => {
+        // 旧记录只有一句 verse，从中还原品名与正文，保证展示与下载同源同字
+        const legacy = /^《(.+?)》手写卷[：:]\s*([\s\S]*)$/.exec(rec.verse || '');
+        const title = rec.chapterTitle || (legacy ? legacy[1] : '妙法蓮華經');
+        const body = rec.excerpt || (legacy ? legacy[2] : rec.verse || '');
+        const note = rec.complete === true ? '全卷已毕' : rec.complete === false ? rec.progress || '抄写中' : '';
+        return `
+        <div class="collection-item collection-item--scroll">
+          <div class="collection-scroll-body">
+            ${rec.thumb
+              ? `<img class="collection-scroll-thumb" src="${rec.thumb}" alt="手写经卷《${this._escape(title)}》" loading="lazy" decoding="async" />`
+              : `<p class="collection-copy-text">${this._escape(body)}</p>`}
+            <small class="collection-caption"><span class="cc-part">手写经卷 · 《${this._escape(title)}》</span><span class="cc-part">${this._escape(rec.date || '')}${note ? ` · ${this._escape(note)}` : ''}</span></small>
+            <div class="collection-item-actions">
+              <button class="collection-export-btn" type="button" data-export-copy="${copyIdx}">下载经卷长图</button>
+            </div>
+          </div>
+          <div class="cinnabar-seal ${hollow}">${sealText}</div>
+        </div>`;
+      })
+      .join('');
+
+    const otherHtml = [...oracles, ...dedications]
       .map(
         (it) => `
         <div class="collection-item">
           <div>
-            <p style="line-height:1.6;">${this._escape(it.text)}</p>
-            <small style="color:#6b5030;font-size:11px;font-family:var(--font-serif);">${it.kind} · ${it.date}</small>
+            <p class="collection-plain-text ${it.type === 'dedication' ? 'is-li' : ''}">${this._escape(it.text)}</p>
+            <small class="collection-caption">${this._escape(it.kind)} · ${this._escape(it.date || '')}</small>
             ${it.type === 'oracle' ? `<div class="collection-item-actions"><button class="collection-export-btn" type="button" data-export-oracle="${it.oracleIdx}">导出灵签长图</button></div>` : ''}
           </div>
           <div class="cinnabar-seal ${hollow}">${sealText}</div>
-        </div>
-      `
+        </div>`
       )
       .join('');
+
+    box.innerHTML = copyHtml + otherHtml;
+
+    box.querySelectorAll('[data-export-copy]').forEach((btn) => {
+      btn.addEventListener('click', () => this._exportCopyRecord(Number(btn.dataset.exportCopy)));
+    });
     box.querySelectorAll('[data-export-oracle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const slip = this.state.oracles[Number(btn.dataset.exportOracle)];
@@ -5257,6 +5501,10 @@ function setupInscriptionSystem(app) {
     epilogue.classList.add('visible');
     epilogue.setAttribute('aria-hidden', 'false');
     syncVeil();
+    // 竖屏窄屏：三句各自收字，保证每句一行
+    const portrait = window.matchMedia('(max-width: 640px)').matches;
+    app._fitOneLine?.(epilogue.querySelector('.departure-epilogue-verse'), portrait ? 19 : 32, 12);
+    app._fitOneLine?.(epilogue.querySelector('.departure-epilogue-target'), portrait ? 22 : 36, 12);
     epiTimer = setTimeout(hideEpilogue, reduce ? 3600 : 10000);
   };
   app._hideEpilogue = hideEpilogue;
@@ -5277,6 +5525,24 @@ function setupInscriptionSystem(app) {
 
 window.addEventListener('DOMContentLoaded', () => {
   const app = new GuanyinWorldApp();
+  let refitTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(refitTimer);
+    refitTimer = setTimeout(() => {
+      app._fitOneLine?.(document.getElementById('dedicationPreviewLine'),
+        window.matchMedia('(max-width: 640px)').matches ? 19 : 24, 12);
+      if (document.getElementById('dedicationVeil')?.classList.contains('visible')) {
+        app._fitOneLine?.(document.getElementById('dedicationVeilTarget'),
+          window.matchMedia('(max-width: 640px)').matches ? 22 : 36, 13);
+      }
+      const epi = document.getElementById('departureEpilogue');
+      if (epi?.classList.contains('visible')) {
+        const portrait = window.matchMedia('(max-width: 640px)').matches;
+        app._fitOneLine?.(epi.querySelector('.departure-epilogue-verse'), portrait ? 19 : 32, 12);
+        app._fitOneLine?.(epi.querySelector('.departure-epilogue-target'), portrait ? 22 : 36, 12);
+      }
+    }, 180);
+  });
   setupInscriptionSystem(app);
   // 首屏入境题词：已入境者直接显示；入口卡未关闭时，等用户入寺后再显示。
   const registry = document.getElementById('registryModal');

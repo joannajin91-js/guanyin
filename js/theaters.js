@@ -10,7 +10,7 @@ import {
   GUANYIN_MOOD_OPTIONS,
 } from './claude-content.js?v=1';
 import { saveState, formatDate, vibrate } from './store.js?v=4';
-import { zenAudio } from './audio.js?v=35';
+import { zenAudio } from './audio.js?v=36';
 
 const FIRE_HOUSE_CARTS = {
   sheep: {
@@ -304,7 +304,8 @@ export function initSanctuaryTheaters(app) {
     body.innerHTML = `
       <div class="theater-scene-banner">
         <span class="theater-act-tag">第五幕 · 回向圆满</span>
-        <p class="theater-narrative">愿以今日所闻所念，回向一切众生，同得安稳，同入圆通。</p>
+        <p class="theater-narrative">今日所闻所念，尽在此心。</p>
+        <p class="theater-dedication-line">愿以此功德，回向一切众生。</p>
         <p class="theater-sub-note">回廊里被遇见的应化身逐龛亮起。确认回向后，将为您钤「圆通」朱印并记入藏经匣。</p>
       </div>
       <div class="theater-actions-row">
@@ -482,7 +483,8 @@ export function initSanctuaryTheaters(app) {
         <div class="theater-scene-banner lotus-water">
           <span class="theater-act-tag">第四幕 · 出宅回向</span>
           <p class="theater-narrative">出来了。能出来，才是最要紧的。</p>
-          <p class="theater-sub-note">回头望去，老宅渐渐淡去，化作一片开阔清凉的莲花水域。<br>愿以此心，出一切众生之火宅，同乘大白牛车，到安稳之处。</p>
+          <p class="theater-sub-note">回头望去，老宅渐渐淡去，化作一片开阔清凉的莲花水域。</p>
+          <p class="theater-dedication-line">愿以此功德，回向一切众生。</p>
         </div>
         <div class="theater-actions-row">
           <button class="gold-btn ghost" id="fhReadPiyuBtn" type="button">诵读《譬喻品》</button>

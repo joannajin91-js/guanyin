@@ -57,35 +57,31 @@
 .hero-kicker {
   display: block;
   font-family: var(--font-inscription);
-  font-weight: 500;
+  font-weight: 400;
   font-size: 13px;
   color: rgba(232, 202, 144, 0.92);
-  letter-spacing: 0.34em;
+  letter-spacing: .28em;
   margin-bottom: 12px;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
 }
 
 .hero-title {
   font-family: var(--font-handwrite);
-  font-size: clamp(38px, 5vw, 58px);
-  font-weight: 500;
+  font-size: clamp(28px, 4.6vw, 56px);
+  font-weight: 400;
   color: #f7ecd6;
-  letter-spacing: 0.22em;
+  letter-spacing: .22em;
   line-height: 1.12;
   text-shadow: 0 4px 24px rgba(0, 0, 0, 0.9);
-}
-
-.hero-rule {
-  display: none;
 }
 
 .hero-verse {
   max-width: 420px;
   font-family: var(--font-inscription);
-  font-weight: 500;
+  font-weight: 400;
   font-size: 15px;
   color: rgba(246, 238, 221, 0.94);
-  letter-spacing: 0.16em;
+  letter-spacing: .14em;
   line-height: 1.9;
   margin-top: 16px;
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
@@ -110,88 +106,6 @@
       rgba(8, 10, 11, 0) 78%);
   pointer-events: none;
 }
-.hero-theme-line {
-  margin: 0;
-  font-family: var(--font-inscription);
-  font-weight: 500;
-  font-size: clamp(26px, 2.8vw, 38px);
-  line-height: 1.75;
-  letter-spacing: 0.1em;
-  color: #f7eedb;
-  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.9);
-}
-.hero-theme-actions {
-  width: min(520px, 100%);
-  display: flex !important;
-  justify-content: center;
-  margin-top: 36px;
-}
-.hero-enter-btn {
-  pointer-events: auto;
-  min-width: 188px;
-  padding: 13px 28px;
-  border: 1px solid rgba(217, 176, 102, 0.62);
-  border-radius: 14px;
-  background: rgba(10, 14, 14, 0.58);
-  color: #f1e4ca;
-  font-family: var(--font-inscription);
-  font-weight: 500;
-  font-size: 17px;
-  letter-spacing: 0.18em;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
-  transition: background 0.3s ease, border-color 0.3s ease;
-}
-.hero-enter-btn:hover,
-.hero-enter-btn:focus-visible {
-  background: rgba(217, 176, 102, 0.16);
-  border-color: rgba(247, 223, 176, 0.9);
-}
-
-.hero-quick-links {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 36px;
-}
-
-.hero-feature-card {
-  min-height: 108px;
-  border: 1px solid rgba(217, 176, 102, 0.34);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(18, 27, 27, 0.62), rgba(10, 14, 14, 0.72));
-  color: #f1e4ca;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  font-family: var(--font-serif);
-  font-size: 13px;
-  letter-spacing: 0.18em;
-  cursor: pointer;
-  backdrop-filter: blur(12px);
-  transition: border-color 0.25s ease, background 0.25s ease, transform 0.25s ease;
-}
-
-.hero-feature-card:hover {
-  border-color: rgba(247, 223, 176, 0.78);
-  background: rgba(34, 28, 18, 0.72);
-  color: var(--gold-bright);
-  transform: translateY(-3px);
-}
-
-.feature-icon {
-  width: 26px;
-  height: 26px;
-  color: var(--gold-bright);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.feature-label {
-  white-space: nowrap;
-}
 
 /* 第四重 · 慈颜近瞻（圣像居右，宽屏供案左移至暗色留白区，零遮挡合十圣容） */
 .world-viewport .realm-layer .bg-stone-guanyin.hall-closeup {
@@ -202,11 +116,6 @@
 
 /* 手机与小程序竖屏（统一由 @container viewport 驱动，并确保选择器权重高于宽屏基础规则） */
 @container viewport (max-width: 640px) {
-  #realm-panorama .bg-panorama {
-    background-image: url("../assets/home-hero-guanyin-portrait.jpg?v=27");
-    background-size: cover;
-    background-position: 92% center;
-  }
   #realm-panorama .hero-vignette {
     background: linear-gradient(180deg, rgba(8, 10, 11, 0.56) 0%, rgba(8, 10, 11, 0.24) 17%, transparent 28%, transparent 74%, rgba(8, 10, 11, 0.88) 100%) !important;
   }
@@ -231,49 +140,30 @@
   #realm-panorama .hero-kicker {
     display: block;
     font-size: 11px;
-    letter-spacing: 0.26em;
+    letter-spacing: .28em;
     color: rgba(242, 214, 158, 0.94);
     margin-bottom: 6px;
     text-shadow: 0 2px 10px rgba(6, 8, 10, 0.88);
   }
   #realm-panorama .hero-title {
     display: block;
-    font-size: 34px;
-    letter-spacing: 0.26em;
+    font-size: 28px;
+    letter-spacing: .28em;
     line-height: 1.12;
     padding-left: 0.26em;
     color: #faf1de;
     text-shadow: 0 3px 18px rgba(6, 8, 10, 0.9), 0 0 28px rgba(6, 8, 10, 0.45);
   }
-  #realm-panorama .hero-rule {
-    display: none;
-  }
   #realm-panorama .hero-verse {
     display: block;
     max-width: 320px;
     font-size: 13px;
-    letter-spacing: 0.12em;
+    letter-spacing: .14em;
     line-height: 1.75;
     margin-top: 12px;
     margin-bottom: 0;
     color: rgba(248, 240, 224, 0.95);
     text-shadow: 0 2px 12px rgba(6, 8, 10, 0.9);
-  }
-  #realm-panorama .hero-quick-links {
-    pointer-events: auto;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-  #realm-panorama .hero-feature-card {
-    min-height: 88px;
-    border-radius: 16px;
-    gap: 10px;
-    font-size: 11px;
-    letter-spacing: 0.12em;
-  }
-  #realm-panorama .feature-icon {
-    width: 22px;
-    height: 22px;
   }
   #realm-sanctuary .bg-stone-guanyin.hall-closeup {
     background-position: 72% 8%;
@@ -587,10 +477,10 @@
 .world-viewport .third-person-entry {
   display: none;
   white-space: nowrap;
-  letter-spacing: 1px;
+  letter-spacing: .08em;
   text-decoration: none;
   padding: 7px 16px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .world-viewport:has(#realm-panorama.active) .third-person-entry {
@@ -678,11 +568,11 @@
   padding: 9px 8px;
 }
 .world-viewport.mobile-preview .gate-interactive-spots .spot-action-card strong {
-  font-size: 12px;
-  letter-spacing: 2px;
+  font-size: 13px;
+  letter-spacing: .18em;
 }
 .world-viewport.mobile-preview .gate-interactive-spots .spot-action-card span {
-  font-size: 9.5px;
+  font-size: 10px;
   margin-top: 2px;
 }
 
@@ -715,11 +605,11 @@
     padding: 9px 8px;
   }
   .gate-interactive-spots .spot-action-card strong {
-    font-size: 12px;
-    letter-spacing: 2px;
+    font-size: 13px;
+    letter-spacing: .18em;
   }
   .gate-interactive-spots .spot-action-card span {
-    font-size: 9.5px;
+    font-size: 10px;
     margin-top: 2px;
   }
   .realm-layer .bg-stone-guanyin:not(.hall-alt, .hall-closeup) {
@@ -932,7 +822,7 @@
 .world-viewport #realm-sanctuary .hall-ritual-row .rt-glyph {
   color: #e8d5b5;
   font-size: 13px;
-  letter-spacing: .11em;
+  letter-spacing: .08em;
   white-space: nowrap;
 }
 
@@ -968,14 +858,14 @@
 .world-viewport #realm-sanctuary .hall-ritual-row .bow-btn strong {
   margin: 0;
   font-size: 13px;
-  letter-spacing: .16em;
+  letter-spacing: .14em;
   line-height: 1.35;
 }
 
 .world-viewport #realm-sanctuary .hall-ritual-row .bow-btn span {
   margin: 2px 0 0;
   color: #e0ceac;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -1019,23 +909,6 @@
   isolation: isolate;
   mix-blend-mode: screen;
   pointer-events: none;
-}
-
-.sanctuary-bow-light {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transform: scale(0.94);
-  transform-origin: var(--light-x) var(--light-y);
-  filter: blur(14px) saturate(110%);
-  -webkit-mask-image: radial-gradient(ellipse calc(var(--face-rx) * 2.6) calc(var(--face-ry) * 3) at var(--face-x) var(--face-y), transparent 0 72%, #000 100%);
-  mask-image: radial-gradient(ellipse calc(var(--face-rx) * 2.6) calc(var(--face-ry) * 3) at var(--face-x) var(--face-y), transparent 0 58%, #000 100%);
-  background:
-    radial-gradient(ellipse var(--bloom-rx, 40%) var(--bloom-ry, 30%) at var(--light-x) var(--light-y),
-      rgba(255, 240, 199, 0.15) 0 36%,
-      rgba(255, 218, 150, 0.07) 66%,
-      rgba(255, 198, 110, 0.04) 84%,
-      rgba(255, 190, 96, 0) 100%);
 }
 
 /* 视角 1：石窟圣像（砂岩浮雕背光 · 温润晨雾象牙金，柔和融入山洞天光） */
@@ -1407,7 +1280,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sanctuary-bow-light { transform: none; }
   .sanctuary-bow-afterglow.is-visible {
     animation: none;
     opacity: calc(var(--halo-peak) * 0.72);
@@ -1425,7 +1297,7 @@
   text-orientation: upright;
   padding: 14px 9px;
   border-radius: 12px;
-  letter-spacing: 3px;
+  letter-spacing: .28em;
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -1441,12 +1313,7 @@
 /* ==========================================================================
    全站东方典籍级字体与七重版面统一排版系统（宽屏 + 小程序竖屏）
    ========================================================================== */
-:root {
-  --font-display: "Inscription WenKai", "LXGW WenKai TC", "Kaiti SC", "Kaiti TC", "STKaiti", "Noto Serif SC", serif;
-  --font-serif: "Noto Serif SC", "Noto Serif TC", "Songti SC", "Songti TC", "STSong", Georgia, serif;
-  --font-ui: "Noto Serif SC", "PingFang SC", "Hiragino Sans GB", "Noto Serif TC", sans-serif;
-  --font-handwrite: var(--font-display);
-}
+/* 字体变量统一在 cn-fonts.css：--font-song / --font-kai / --font-li */
 
 html, body {
   font-family: var(--font-serif);
@@ -1471,8 +1338,8 @@ html, body {
   background: rgba(14, 17, 16, 0.68);
   color: #f2e4c8;
   font-family: var(--font-ui);
-  font-size: 12px;
-  letter-spacing: 0.12em;
+  font-size: 13px;
+  letter-spacing: .14em;
   white-space: nowrap;
 }
 .world-viewport .top-hud .hud-labeled-btn:hover {
@@ -1490,23 +1357,22 @@ html, body {
 .world-viewport .top-hud .menu-lines::after {
   width: 13px;
 }
-.world-viewport .top-hud .icon-search,
-.world-viewport .top-hud .icon-user {
+.world-viewport .top-hud .icon-search {
   transform: scale(0.84);
 }
 .world-viewport .realm-step-tag {
   display: block;
   font-family: var(--font-ui);
-  font-size: 10.5px;
-  letter-spacing: 0.24em;
+  font-size: 11px;
+  letter-spacing: .22em;
   color: rgba(226, 194, 134, 0.9);
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 .world-viewport .realm-main-name {
   font-family: var(--font-display);
-  font-size: clamp(20px, 2vw, 24px);
+  font-size: clamp(15px, 1.6vw, 18px);
   font-weight: 400;
-  letter-spacing: 0.24em;
+  letter-spacing: .22em;
   line-height: 1.25;
   margin-top: 3px;
   color: #f6ecd7;
@@ -1516,7 +1382,7 @@ html, body {
 .world-viewport .axis-node,
 .world-viewport .gold-btn {
   font-family: var(--font-ui);
-  letter-spacing: 0.12em;
+  letter-spacing: .14em;
   font-variant-numeric: tabular-nums;
 }
 .world-viewport .hud-pill {
@@ -1530,7 +1396,7 @@ html, body {
   border: 1px solid rgba(217, 176, 102, 0.52);
   background: rgba(42, 33, 24, 0.94);
   color: #f3e6cc;
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.2;
   cursor: pointer;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
@@ -1542,14 +1408,14 @@ html, body {
 }
 .world-viewport .axis-node {
   font-size: 11px;
-  letter-spacing: 0.1em;
+  letter-spacing: .08em;
 }
 
 /* 2. 第二重 · 苍松古门（古门钟亭） */
 .world-viewport #realm-gate .bell-verse-banner {
   font-family: var(--font-display);
-  font-size: 14px;
-  letter-spacing: 0.22em;
+  font-size: 15px;
+  letter-spacing: .22em;
   line-height: 1.6;
   padding: 9px 22px;
   border-radius: 999px;
@@ -1562,13 +1428,13 @@ html, body {
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 400;
-  letter-spacing: 0.24em;
+  letter-spacing: .22em;
   line-height: 1.3;
 }
 .world-viewport #realm-gate .spot-action-card span {
   font-family: var(--font-serif);
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
+  font-size: 11px;
+  letter-spacing: .08em;
   line-height: 1.5;
   margin-top: 4px;
 }
@@ -1576,8 +1442,8 @@ html, body {
 /* 3. 第三重 · 玄岩莲池 */
 .world-viewport #realm-pond .pond-info-chip {
   font-family: var(--font-serif);
-  font-size: 12px;
-  letter-spacing: 0.12em;
+  font-size: 13px;
+  letter-spacing: .14em;
   line-height: 1.55;
   padding: 8px 16px;
 }
@@ -1585,8 +1451,8 @@ html, body {
 /* 4. 第四重 · 慈颜圣境 */
 .world-viewport #realm-sanctuary .camera-depth-bar .cam-btn {
   font-family: var(--font-ui);
-  font-size: 11.5px;
-  letter-spacing: 0.14em;
+  font-size: 11px;
+  letter-spacing: .14em;
 }
 .world-viewport #realm-sanctuary .hall-ritual-row .rt-glyph,
 .world-viewport #realm-sanctuary .hall-ritual-row .bow-btn strong {
@@ -1596,7 +1462,7 @@ html, body {
 .world-viewport #realm-sanctuary .hall-altar-dock .hall-status-caption {
   font-family: var(--font-serif);
   font-size: 11px;
-  letter-spacing: 0.12em;
+  letter-spacing: .14em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1622,17 +1488,11 @@ html, body {
   flex: 0 0 auto;
   padding: 12px 20px 8px;
 }
-.world-viewport #realm-chant .lectern-fascicle-tag {
-  font-family: var(--font-ui);
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  color: #7c5624;
-}
 .world-viewport #realm-chant .lectern-pin-title {
   font-family: var(--font-display);
-  font-size: clamp(20px, 2.2vw, 26px);
+  font-size: clamp(15px, 1.8vw, 18px);
   font-weight: 400;
-  letter-spacing: 0.16em;
+  letter-spacing: .14em;
   line-height: 1.3;
   margin: 4px 0 6px;
   color: #26180c;
@@ -1640,9 +1500,9 @@ html, body {
 .world-viewport #realm-chant .lectern-pin-summary {
   flex: 0 0 auto;
   font-family: var(--font-serif);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
-  letter-spacing: 0.05em;
+  letter-spacing: .06em;
   color: #46311c;
   padding: 7px 14px;
   margin: 0 20px 4px;
@@ -1658,7 +1518,7 @@ html, body {
 .world-viewport #realm-chant .live-subtitle-strip {
   flex: 0 0 auto;
   font-family: var(--font-display);
-  letter-spacing: 0.14em;
+  letter-spacing: .14em;
   line-height: 1.5;
   padding: 7px 16px;
 }
@@ -1694,8 +1554,8 @@ html, body {
   background: rgba(42, 33, 24, 0.94);
   color: #f3e6cc;
   font-family: var(--font-ui);
-  font-size: 12px;
-  letter-spacing: 0.1em;
+  font-size: 13px;
+  letter-spacing: .08em;
   line-height: 1.2;
   cursor: pointer;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
@@ -1712,13 +1572,13 @@ html, body {
 }
 .world-viewport #realm-chant .chapter-item-btn {
   font-family: var(--font-serif);
-  letter-spacing: 0.06em;
+  letter-spacing: .06em;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
 .world-viewport #realm-chant .sutra-para {
   line-height: 2.1;
-  letter-spacing: 0.08em;
+  letter-spacing: .08em;
   margin-bottom: 1em;
 }
 .world-viewport #realm-chant .sutra-para:not(.verse) {
@@ -1727,7 +1587,7 @@ html, body {
 .world-viewport #realm-chant .sutra-para.verse {
   text-indent: 0;
   padding-left: 1em;
-  letter-spacing: 0.12em;
+  letter-spacing: .14em;
   line-height: 2.15;
 }
 .world-viewport #realm-chant #chantTimeCur,
@@ -1751,7 +1611,7 @@ html, body {
 .world-viewport #realm-copy select,
 .world-viewport #realm-copy button {
   font-family: var(--font-ui);
-  letter-spacing: 0.08em;
+  letter-spacing: .08em;
 }
 .world-viewport #realm-copy .copy-workspace {
   display: grid;
@@ -1779,7 +1639,7 @@ html, body {
   font-family: var(--font-serif);
   font-size: 13px;
   color: #f3dfb8;
-  letter-spacing: 0.06em;
+  letter-spacing: .06em;
 }
 .world-viewport #realm-copy .copy-pad-actions {
   display: flex;
@@ -1792,7 +1652,7 @@ html, body {
 }
 .world-viewport #realm-copy .copy-brush-status {
   color: #ecdbb9;
-  font-size: 12px;
+  font-size: 13px;
   text-align: center;
   margin: 0;
 }
@@ -1827,23 +1687,7 @@ html, body {
 }
 
 /* 7. 第七重 · 苍松崖舍 */
-.world-viewport #realm-hut .hut-card h3,
-.world-viewport #realm-hut .hut-card-head h3 {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: 17px;
-  letter-spacing: 0.18em;
-  color: #f5e8ce;
-}
-.world-viewport #realm-hut .hut-card p,
-.world-viewport #realm-hut .hut-card small {
-  font-family: var(--font-serif);
-  line-height: 1.75;
-  letter-spacing: 0.06em;
-}
-.world-viewport #realm-hut #meditateClock,
-.world-viewport #realm-hut .meditate-clock,
-.world-viewport #realm-hut .stat-num {
+.world-viewport #realm-hut #meditateClock {
   font-variant-numeric: tabular-nums;
 }
 
@@ -1853,20 +1697,20 @@ html, body {
 .world-viewport .registry-card h1 {
   font-family: var(--font-display);
   font-weight: 400;
-  letter-spacing: 0.18em;
+  letter-spacing: .18em;
 }
 .world-viewport .dialog-head h3 {
   font-size: 18px;
 }
 .world-viewport .registry-card h1 {
   font-size: 28px;
-  letter-spacing: 0.28em;
+  letter-spacing: .28em;
 }
 .world-viewport .dialog-card p,
 .world-viewport .ritual-scene-footer span {
   font-family: var(--font-serif);
   line-height: 1.72;
-  letter-spacing: 0.06em;
+  letter-spacing: .06em;
 }
 
 /* 9. 小程序 / 手机竖屏统一紧凑排版微调 */
@@ -1878,24 +1722,24 @@ html, body {
     height: 30px;
     padding: 0 9px;
     gap: 5px;
-    font-size: 10.5px;
-    letter-spacing: 0.06em;
+    font-size: 11px;
+    letter-spacing: .06em;
   }
   .realm-step-tag {
-    font-size: 9.5px;
-    letter-spacing: 0.16em;
+    font-size: 10px;
+    letter-spacing: .14em;
   }
   .realm-main-name {
-    font-size: 17px;
-    letter-spacing: 0.18em;
+    font-size: 18px;
+    letter-spacing: .18em;
   }
   #realm-gate .spot-action-card strong {
     font-size: 13px;
-    letter-spacing: 0.18em;
+    letter-spacing: .18em;
   }
   #realm-gate .spot-action-card span {
     font-size: 10px;
-    letter-spacing: 0.05em;
+    letter-spacing: .06em;
   }
   #realm-chant .chant-room-layout {
     top: 60px;
@@ -1909,8 +1753,8 @@ html, body {
     padding: 8px 12px 6px;
   }
   #realm-chant .lectern-pin-title {
-    font-size: 17px;
-    letter-spacing: 0.12em;
+    font-size: 18px;
+    letter-spacing: .14em;
     margin: 2px 0 4px;
   }
   #realm-chant .lectern-pin-summary {
@@ -1921,10 +1765,10 @@ html, body {
   }
   #realm-chant .sutra-para {
     line-height: 1.95;
-    letter-spacing: 0.05em;
+    letter-spacing: .06em;
   }
   #realm-chant .live-subtitle-strip {
-    font-size: 12px;
+    font-size: 13px;
     padding: 5px 10px;
   }
   #realm-chant .chant-audio-bar {
@@ -1938,7 +1782,7 @@ html, body {
   #realm-chant .chant-audio-bar .muyu-btn,
   #realm-chant .chant-audio-bar .cam-btn {
     padding: 4px 8px;
-    font-size: 10.5px;
+    font-size: 11px;
     min-height: 28px;
   }
   #realm-chant #toggleChantPlayBtn {
@@ -2035,7 +1879,7 @@ html, body {
 .nav-drawer-kicker {
   display: block;
   font-size: 10px;
-  letter-spacing: 0.26em;
+  letter-spacing: .28em;
   color: rgba(226, 194, 134, 0.84);
   margin-bottom: 3px;
 }
@@ -2043,7 +1887,7 @@ html, body {
   font-family: var(--font-display);
   font-size: 18px;
   font-weight: 400;
-  letter-spacing: 0.16em;
+  letter-spacing: .14em;
   color: #f6ecd6;
 }
 .nav-drawer-section {
@@ -2052,8 +1896,8 @@ html, body {
   gap: 8px;
 }
 .nav-drawer-label {
-  font-size: 10.5px;
-  letter-spacing: 0.2em;
+  font-size: 11px;
+  letter-spacing: .22em;
   color: rgba(208, 192, 166, 0.72);
 }
 .nav-drawer-origin {
@@ -2063,7 +1907,7 @@ html, body {
 }
 .nav-drawer-origin summary {
   font-size: 11px;
-  letter-spacing: 0.16em;
+  letter-spacing: .14em;
   color: rgba(226, 194, 134, 0.86);
   cursor: pointer;
   user-select: none;
@@ -2094,15 +1938,19 @@ html, body {
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 .nav-drawer-realm-btn small {
-  font-size: 10.5px;
+  font-family: var(--font-serif);
+  font-size: 11px;
   color: rgba(208, 192, 166, 0.76);
-  letter-spacing: 0.08em;
+  letter-spacing: .08em;
 }
+/* 七重直达：名字与左侧小字统一用同一套宋体，字号/字距/列宽统一，四字五字一律等宽居中 */
 .nav-drawer-realm-btn strong {
-  font-family: var(--font-display);
-  font-size: 14px;
+  font-family: var(--font-serif);
+  font-size: 15px;
   font-weight: 400;
-  letter-spacing: 0.14em;
+  letter-spacing: .08em;
+  min-width: 86px;
+  text-align: center;
   color: #f7ebd2;
 }
 .nav-drawer-realm-btn:hover,
@@ -2125,14 +1973,14 @@ html, body {
   background: rgba(28, 24, 19, 0.82);
   color: #efe2c8;
   font-family: var(--font-ui);
-  font-size: 12px;
-  letter-spacing: 0.1em;
+  font-size: 13px;
+  letter-spacing: .08em;
   text-decoration: none;
   cursor: pointer;
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 .nav-drawer-action-btn strong {
-  font-weight: 500;
+  font-weight: 400;
   color: #f1d9af;
 }
 .nav-drawer-action-btn:hover {
@@ -2167,13 +2015,13 @@ html, body {
   font-family: var(--font-display);
   font-size: 18px;
   font-weight: 400;
-  letter-spacing: 0.14em;
+  letter-spacing: .14em;
   color: #f6ead4;
 }
 .account-profile-meta span {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--gold-bright);
-  letter-spacing: 0.1em;
+  letter-spacing: .08em;
 }
 .account-profile-meta small {
   font-size: 11px;
@@ -2194,14 +2042,14 @@ html, body {
 }
 .account-stats-strip strong {
   display: block;
-  font-size: 16px;
+  font-size: 18px;
   color: var(--gold-bright);
   font-variant-numeric: tabular-nums;
 }
 .account-stats-strip span {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-mist);
-  letter-spacing: 0.08em;
+  letter-spacing: .08em;
 }
 .account-btn-stack {
   display: flex;
@@ -2217,7 +2065,7 @@ html, body {
   border-color: rgba(210, 118, 98, 0.35) !important;
 }
 .account-login-tip {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-mist);
   line-height: 1.7;
 }
@@ -2226,7 +2074,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-mist);
 }
 
@@ -2244,7 +2092,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 11px;
   color: #efe2c8;
   margin-bottom: 7px;
   font-variant-numeric: tabular-nums;
@@ -2270,9 +2118,9 @@ html, body {
 }
 .account-rank-guide summary {
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--gold);
-  letter-spacing: 0.08em;
+  letter-spacing: .08em;
   user-select: none;
 }
 .account-rank-rules {
@@ -2289,7 +2137,7 @@ html, body {
 }
 .account-rank-rules b {
   color: var(--gold-bright);
-  font-weight: 500;
+  font-weight: 400;
 }
 .account-rank-ladder {
   display: flex;
@@ -2341,14 +2189,16 @@ html, body {
   visibility: hidden;
 }
 .world-viewport .hud-realm-center .realm-step-tag {
-  font-size: 9.5px;
-  letter-spacing: 0.2em;
+  font-size: 10px;
+  letter-spacing: .22em;
   line-height: 1.2;
 }
 .world-viewport .hud-realm-center .realm-main-name {
   display: block;
+  /* 与抽屉七重名字同一套宋体、同字号同字距 */
+  font-family: var(--font-serif);
   font-size: 15px;
-  letter-spacing: 0.22em;
+  letter-spacing: .08em;
   margin-top: 2px;
 }
 
@@ -2373,8 +2223,8 @@ html, body {
     display: none;
   }
   .hud-realm-center .realm-main-name {
-    font-size: 13.5px;
-    letter-spacing: 0.16em;
+    font-size: 15px;
+    letter-spacing: .14em;
   }
   #realm-pond .pond-floating-bar {
     top: 52px;
@@ -2384,8 +2234,8 @@ html, body {
   }
   #realm-pond .pond-info-chip {
     padding: 5px 11px;
-    font-size: 10.5px;
-    letter-spacing: 0.06em;
+    font-size: 11px;
+    letter-spacing: .06em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2402,48 +2252,6 @@ html, body {
 
 
 /* 首页三枚快捷功能卡：统一精致线性 SVG 图标 + 紧凑横向胶囊，绝不与底栏重叠且不挡莲座 */
-.world-viewport #realm-panorama .hero-quick-links {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.world-viewport #realm-panorama .hero-feature-card {
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  width: auto;
-  height: auto;
-  min-height: 38px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(217, 176, 102, 0.36);
-  background: rgba(14, 16, 15, 0.72);
-  color: #f3e6cc;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
-  cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
-}
-.world-viewport #realm-panorama .hero-feature-card:hover {
-  border-color: rgba(247, 223, 176, 0.8);
-  background: rgba(38, 30, 20, 0.86);
-  color: #fff6e2;
-  transform: translateY(-1px);
-}
-.world-viewport #realm-panorama .feature-svg {
-  flex-shrink: 0;
-  color: #e6c68a;
-}
-.world-viewport #realm-panorama .feature-label {
-  font-family: var(--font-ui);
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  line-height: 1;
-  white-space: nowrap;
-}
 
 @container viewport (max-width: 640px) {
   #realm-panorama .hero-sanctuary-plaque {
@@ -2472,26 +2280,6 @@ html, body {
   #realm-hut .hut-layout-grid {
     bottom: 122px !important;
   }
-  #realm-panorama .hero-quick-links {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 7px;
-  }
-  #realm-panorama .hero-feature-card {
-    min-height: 36px;
-    padding: 7px 6px;
-    gap: 5px;
-    border-radius: 10px;
-  }
-  #realm-panorama .feature-svg {
-    width: 14px;
-    height: 14px;
-  }
-  #realm-panorama .feature-label {
-    font-size: 10.5px;
-    letter-spacing: 0.06em;
-  }
 }
 
 /* 入寺可跳过度牒，主按钮与可选操作保持同一张宣纸卡。 */
@@ -2507,7 +2295,7 @@ html, body {
   gap: 8px;
   min-height: 36px;
   color: #46331e;
-  font-size: 14px;
+  font-size: 15px;
   cursor: pointer;
 }
 
@@ -2525,7 +2313,7 @@ html, body {
 .registry-customize summary {
   padding: 12px 0 4px;
   color: #523a23;
-  font-size: 14px;
+  font-size: 15px;
   cursor: pointer;
 }
 
@@ -2571,13 +2359,12 @@ html, body {
 
   .world-viewport .hud-realm-center .realm-main-name {
     color: #fff1d5;
-    font-size: clamp(11px, 3.2cqw, 15px);
+    font-size: clamp(11px, 3.2cqw, 13px);
     letter-spacing: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .world-viewport #realm-panorama .hero-quick-links,
   .world-viewport:has(#realm-panorama.active) .third-person-entry,
   .world-viewport .realm-axis {
     display: none;
@@ -2596,7 +2383,7 @@ html, body {
   .world-viewport .hero-actions-panel .gold-btn {
     width: 100%;
     min-height: 44px;
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1.2;
   }
 
@@ -2637,8 +2424,8 @@ html, body {
   }
 
   .world-viewport #realm-chant .lectern-pin-title {
-    font-size: clamp(17px, 4.5cqw, 21px);
-    letter-spacing: .05em;
+    font-size: clamp(15px, 4cqw, 18px);
+    letter-spacing: .06em;
     margin-block: 1px 0;
   }
 
@@ -2674,7 +2461,7 @@ html, body {
   .world-viewport #realm-chant .chant-sutra-scroll {
     padding: 9px 12px;
     font-size: clamp(17px, 4.8cqw, 22px);
-    letter-spacing: 1px;
+    letter-spacing: .08em;
     overscroll-behavior: contain;
     touch-action: pan-y pinch-zoom;
   }
@@ -2868,7 +2655,7 @@ html, body {
 #chantAnchorTools {
   display: none;
   color: #f5e4c3;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 @media (min-width: 641px) {
@@ -2903,7 +2690,7 @@ html, body {
 .chant-next-room .gold-btn {
   min-height: 30px;
   padding: 4px 12px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .world-viewport #realm-copy .copy-desk-panel {
@@ -2938,7 +2725,7 @@ html, body {
 .copy-finish-actions .gold-btn {
   min-height: 36px;
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .copy-finish-actions .copy-next-room {
@@ -2957,26 +2744,3 @@ html, body {
 }
 
 /* 恢复用户要求的原首屏三枚快捷入口（窄屏此前被隐藏） */
-@container viewport (max-width: 640px) {
-  .world-viewport #realm-panorama .hero-quick-links {
-    display: grid !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    width: 100% !important;
-    gap: 5px !important;
-    margin-top: 12px;
-  }
-  .world-viewport #realm-panorama .hero-feature-card {
-    min-width: 0;
-    width: 100% !important;
-    padding: 6px 2px !important;
-    gap: 3px !important;
-  }
-  .world-viewport #realm-panorama .feature-svg {
-    width: 12px;
-    height: 12px;
-  }
-  .world-viewport #realm-panorama .feature-label {
-    font-size: 9.5px !important;
-    letter-spacing: 0 !important;
-  }
-}

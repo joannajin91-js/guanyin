@@ -1,9 +1,34 @@
-/* 国内网络字体兜底：不依赖 Google Fonts，全部走系统中文字体 */
+/* ============================================================
+   观自在境 · 字体系统（唯一真源 single source of truth）
+   三支字族：
+     宋 --font-song  「骨」正文 / 说明 / 按钮 / 界面
+     楷 --font-kai   「题」匾额 / 标题 / 区块标题
+     隶 --font-li    「仪」回向 / 离境（已确认，勿动）
+   字距一律用 em，字号只走 T0–T6 七档。
+   ============================================================ */
+
+/* 楷体子集（霞鹜文楷 OFL，按站内用字裁剪 2908 字，约 730KB） */
+@font-face {
+  font-family: "Kai Zen";
+  src: url("../assets/fonts/kai-subset.woff2?v=1") format("woff2");
+  font-display: swap;
+  font-weight: 400;
+  font-style: normal;
+}
+
 :root {
-  --font-serif: "Songti SC", "STSong", "SimSun", "宋体", "Source Han Serif SC",
-    "Noto Serif CJK SC", "Songti TC", Georgia, "Times New Roman", serif;
-  --font-handwrite: "Kaiti SC", "STKaiti", "KaiTi", "楷体", "Kaiti TC",
-    "LXGW WenKai TC", "Songti SC", "SimSun", "Sutra Han Fallback", serif;
-  --font-sutra-active: "Kaiti SC", "STKaiti", "KaiTi", "楷体", "Kaiti TC",
-    "LXGW WenKai TC", "Songti SC", "SimSun", "Sutra Han Fallback", serif;
+  --font-song: "Songti SC", "STSong", "Songti TC", "SimSun", "宋体",
+    "Source Han Serif SC", "Noto Serif CJK SC", serif;
+  --font-kai: "Kai Zen", "Kaiti SC", "STKaiti", "KaiTi", "楷体",
+    "Kaiti TC", serif;
+  --font-li: "Baoli SC", "STLiti", "LiSu", "隶书", "Songti SC", serif;
+
+  /* 旧变量名统一别名，历史选择器可继续工作，不再各自另立字体 */
+  --font-serif: var(--font-song);
+  --font-ui: var(--font-song);
+  --font-display: var(--font-kai);
+  --font-handwrite: var(--font-kai);
+  --font-inscription: var(--font-kai);
+  --font-sutra-active: var(--font-kai);
+  --font-brush: var(--font-li);
 }

@@ -4,7 +4,7 @@
  * 真人法师读诵仅在「梵音诵经堂」内由居士自主开启跟诵（非 AI 合成音）。
  */
 
-import { assetUrl } from './config.js';
+import { assetUrl } from './config.js?v=1';
 
 const MUTE_STORAGE_KEY = 'guanyin_sanctuary_muted_v1';
 const AMBIENCE_STORAGE_KEY = 'guanyin_sanctuary_ambience_v1';
@@ -65,10 +65,13 @@ class ZenAudioEngine {
 
     // 诵经堂专用播放器 + AI 逐字跟诵外部闪避态
     this.chantAudio = new Audio();
-    this.chantAudio.preload = 'metadata';
+    this.chantAudio.preload = 'auto';
     this.isChantingRoomPlaying = false;
     this.chantRequested = false;
     this._chantRequest = 0;
+    this._chantUrl = '';
+    this._chantBlobs = new Map();
+    this._chantReady = Promise.resolve(false);
     this.chantAudio.muted = this.muted;
     this.externalChantActive = false;
 
@@ -665,13 +668,75 @@ class ZenAudioEngine {
     return this.muted;
   }
 
+  /**
+   * 载入领诵音轨。
+   * 关键点：本站音频均以 200 + 全量响应返回（无 Accept-Ranges / 206），
+   * 浏览器会把这类流判定为不可定位（audio.seekable 为空），
+   * 于是 15 分钟的真人领诵无法拖进度条、上一句/下一句 会退回 00:00。
+   * 因此这里先把整轨取成 Blob 再播放：Blob 源天然可随机定位。
+   */
   loadChantTrack(url) {
-    if (!url) return;
-    if (this.chantAudio.src !== new URL(url, window.location.href).href) {
-      this.stopChantPlay();
-      this.chantAudio.src = url;
-      this.chantAudio.load();
+    if (!url) return Promise.resolve(false);
+    const direct = /^(blob:|data:)/.test(url);
+    const abs = direct ? url : new URL(url, window.location.href).href;
+    if (this._chantUrl === abs && this.chantAudio.src && !this.chantAudio.error) {
+      return this._chantReady;
     }
+    this.stopChantPlay();
+    this._chantUrl = abs;
+    // 跨域音轨（archive.org 等）自身支持 Range，直接流式播放，避免整轨预取
+    const crossOrigin = !direct && new URL(abs).origin !== window.location.origin;
+    this._chantReady = (async () => {
+      let playable = abs;
+      if (!direct && !crossOrigin && this._chantBlobs.has(abs)) {
+        playable = this._chantBlobs.get(abs);
+      } else if (!direct && !crossOrigin) {
+        try {
+          const resp = await fetch(abs, { cache: 'force-cache' });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
+          if (!blob || blob.size < 4096) throw new Error('音轨为空');
+          playable = URL.createObjectURL(blob);
+          this._chantBlobs.set(abs, playable);
+        } catch (error) {
+          // 取整轨失败时退回直连播放，至少保证有声音
+          playable = abs;
+        }
+      }
+      if (this._chantUrl !== abs) return false;
+      const audio = this.chantAudio;
+      if (audio.getAttribute('src') !== playable) {
+        audio.src = playable;
+        audio.load();
+      }
+      return true;
+    })();
+    return this._chantReady;
+  }
+
+  whenChantReady() {
+    return this._chantReady || Promise.resolve(false);
+  }
+
+  /** 等待音轨真正可播（元数据到位、duration 有效），用于用户抢在预取完成前点播。 */
+  waitChantPlayable(timeout = 8000) {
+    const audio = this.chantAudio;
+    const ok = () => Number.isFinite(audio.duration) && audio.duration > 0;
+    if (ok()) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let timer = null;
+      const done = () => {
+        if (timer) clearTimeout(timer);
+        audio.removeEventListener('loadedmetadata', done);
+        audio.removeEventListener('canplay', done);
+        audio.removeEventListener('error', done);
+        resolve(ok());
+      };
+      audio.addEventListener('loadedmetadata', done);
+      audio.addEventListener('canplay', done);
+      audio.addEventListener('error', done);
+      timer = setTimeout(done, timeout);
+    });
   }
 
   async playChant() {
