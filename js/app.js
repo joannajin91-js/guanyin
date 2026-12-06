@@ -20,6 +20,17 @@ import {
 } from './data.js?v=34';
 import { assetUrl } from './config.js?v=1';
 import { renderOraclePoster, renderCopyPoster, savePosterImage } from './poster.js?v=8';
+import {
+  getAccount,
+  register as registerAccount,
+  login as loginAccount,
+  logout as logoutAccount,
+  pushNow as pushArchiveNow,
+  scheduleSync as scheduleArchiveSync,
+  adoptArchive,
+  normalizeNo,
+  changeNumber as changeAccountNumber,
+} from './account.js?v=2';
 import { ORACLE_SLIPS_50, ORACLE_DISCLAIMER } from './claude-content.js?v=1';
 import { initSanctuaryTheaters } from './theaters.js?v=6';
 import {
@@ -31,7 +42,7 @@ import {
   GUQIN_SCORES,
   annotateSutraPinyin,
   getChapterVernacular,
-} from './phase2-data.js?v=5';
+} from './phase2-data.js?v=6';
 import { buildChantTiming, placeChantAnchor, sanitizeChantAnchors, applyTableAnchors } from './chant-timing.js?v=4';
 import { CHANT_TABLES } from './chant-table.js?v=1';
 import { buildSutraIndex, searchSutra, splitSutraParagraph, sutraSnippet } from './sutra-search.js?v=2';
@@ -43,7 +54,7 @@ import {
   getSealText,
   vibrate,
 } from './store.js?v=4';
-import { zenAudio } from './audio.js?v=39';
+import { zenAudio } from './audio.js?v=40';
 import {
   MistAndBellCanvas,
   ObsidianLotusCanvas,
@@ -76,6 +87,8 @@ const SANCTUARY_GOLD_FLECKS = [
 class GuanyinWorldApp {
   constructor() {
     this.state = loadState();
+    // 编号档案同步钩子：saveState 之后合并上传（未登录编号时为空操作）
+    globalThis.__gyArchiveSync = (nextState) => scheduleArchiveSync(nextState);
     this._lastRankLevel = getCultivationProgress(this._calcMeritScore()).current.level;
     this.realmIdx = 0;
     this.hallCamIdx = 0;
@@ -563,6 +576,8 @@ class GuanyinWorldApp {
     });
 
     this._initAccountModal();
+    this._initNoCard();
+    this._applyNoFromHash();
   }
 
   _initAccountModal() {
@@ -607,6 +622,7 @@ class GuanyinWorldApp {
     });
 
     document.getElementById('accountLogoutBtn')?.addEventListener('click', () => {
+      logoutAccount();
       this.state.user = null;
       saveState(this.state);
       this._syncUserUI();
@@ -625,6 +641,98 @@ class GuanyinWorldApp {
       this._closeModal('accountModal');
       this.showToast(`善哉，已以「${name}」钤印登录`);
     });
+
+    /* ---------- 编号档案：注册新号 / 用编号登录 ---------- */
+    const accNoInput = document.getElementById('accNoInput');
+    const accPassInput = document.getElementById('accPassInput');
+    const accTip = document.getElementById('accRemoteTip');
+    const accLoginModeBtn = document.getElementById('accLoginModeBtn');
+    const accRegisterBtn = document.getElementById('accRegisterBtn');
+    const setTip = (txt) => {
+      if (accTip) accTip.textContent = txt;
+    };
+
+    accNoInput?.addEventListener('input', () => {
+      const cleaned = accNoInput.value.replace(/\s/g, '').toUpperCase().slice(0, 14);
+      if (accNoInput.value !== cleaned) accNoInput.value = cleaned;
+      if (/^\d{6}$/.test(cleaned)) accPassInput?.focus();
+    });
+
+    accRegisterBtn?.addEventListener('click', async () => {
+      const name = nameInput.value.trim() || DHARMA_NAMES[0];
+      const pass = (accPassInput?.value || '').trim();
+      if (pass.length < 6) {
+        setTip('口令至少 6 位，换设备时凭「编号＋口令」取回档案');
+        accPassInput?.focus();
+        return;
+      }
+      accRegisterBtn.disabled = true;
+      setTip('正在为这卷修行建档…');
+      try {
+        this.state.user = { name, sealStyle: chosenSeal, joinedAt: this.state.user?.joinedAt || Date.now() };
+        saveState(this.state);
+        const res = await registerAccount({ name, sealStyle: chosenSeal, pass, state: this.state });
+        if (accPassInput) accPassInput.value = '';
+        this._syncUserUI();
+        setTip('编号已生成，档案已存入。');
+        this._closeModal('accountModal');
+        this._showNoCard(res.no, { fresh: true });
+      } catch (err) {
+        setTip(err.message || '注册失败，请稍后再试');
+      } finally {
+        accRegisterBtn.disabled = false;
+      }
+    });
+
+    accLoginModeBtn?.addEventListener('click', async () => {
+      if (!this._accLoginMode) {
+        this._accLoginMode = true;
+        if (accNoInput) {
+          accNoInput.style.display = 'block';
+          accNoInput.focus();
+        }
+        accLoginModeBtn.textContent = '确认登录';
+        if (accRegisterBtn) accRegisterBtn.style.display = 'none';
+        setTip('输入编号与口令，取回该编号下的经卷、灵签、回向与功德。');
+        return;
+      }
+      const no = (accNoInput?.value || '').trim().toUpperCase();
+      const pass = (accPassInput?.value || '').trim();
+      if (!no || !pass) {
+        setTip('请填写编号与口令');
+        return;
+      }
+      accLoginModeBtn.disabled = true;
+      setTip('正在取回档案…');
+      try {
+        const res = await loginAccount({ no, pass });
+        if (res.state) {
+          adoptArchive(res.state);
+          this.showToast('档案已取回，正在展开你的经卷…');
+          setTimeout(() => window.location.reload(), 700);
+          return;
+        }
+        this.state.user = this.state.user || { name: res.name, sealStyle: res.sealStyle, joinedAt: Date.now() };
+        saveState(this.state);
+        await pushArchiveNow(this.state);
+        this._syncUserUI();
+        this._openAccountModal();
+        this.showToast(`已登录编号 ${res.no}`);
+      } catch (err) {
+        setTip(err.message || '登录失败，请检查编号与口令');
+      } finally {
+        accLoginModeBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('accountBindBtn')?.addEventListener('click', () => {
+      this._showAccountForm(true);
+      this._accLoginMode = false;
+      if (accNoInput) accNoInput.style.display = 'none';
+      if (accLoginModeBtn) accLoginModeBtn.textContent = '用编号登录';
+      const acc = getAccount();
+      setTip(acc ? `当前编号 ${acc.no}，可改用其他编号登录。` : '尚未绑定编号：注册后即可跨设备恢复。');
+    });
   }
 
   _showAccountForm(isEditing) {
@@ -641,6 +749,20 @@ class GuanyinWorldApp {
     if (cancelBtn) cancelBtn.style.display = isEditing ? 'block' : 'none';
     if (submitBtn) submitBtn.textContent = isEditing ? '保存度牒修改' : '钤印登录';
 
+    this._accLoginMode = false;
+    const noField = document.getElementById('accNoInput');
+    const modeBtn = document.getElementById('accLoginModeBtn');
+    const regBtn = document.getElementById('accRegisterBtn');
+    const bound = Boolean(getAccount());
+    if (noField) noField.style.display = 'none';
+    if (modeBtn) modeBtn.textContent = bound ? '改用编号登录' : '用编号登录';
+    if (regBtn) regBtn.style.display = bound ? 'none' : '';
+
+    if (!isEditing && this._pendingNo && !bound) {
+      this._prefillNoLogin(this._pendingNo);
+      this._pendingNo = null;
+    }
+
     if (nameInput) {
       nameInput.value = this.state.user?.name || DHARMA_NAMES[Math.floor(Math.random() * DHARMA_NAMES.length)];
       const sealTxt = getSealText(nameInput.value);
@@ -651,6 +773,209 @@ class GuanyinWorldApp {
       const style = this.state.user?.sealStyle || 'solid';
       document.querySelectorAll('[data-acc-seal]').forEach((n) => n.classList.toggle('active', n.dataset.accSeal === style));
     }
+  }
+
+  /* ---------- 编号卡：六位数字，存图即记住 ---------- */
+  _initNoCard() {
+    const modal = document.getElementById('noCardModal');
+    if (!modal) return;
+
+    document.getElementById('noCardCopyBtn')?.addEventListener('click', () => this._copyNo());
+    document.getElementById('noCardSaveBtn')?.addEventListener('click', () => this._saveNoCard());
+    document.getElementById('noCardChangeBtn')?.addEventListener('click', () => {
+      const panel = document.getElementById('noCardCustomPanel');
+      if (!panel) return;
+      panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+      document.getElementById('noCardCustomInput')?.focus();
+    });
+
+    const applyBtn = document.getElementById('noCardCustomApply');
+    applyBtn?.addEventListener('click', async () => {
+      const input = document.getElementById('noCardCustomInput');
+      const next = normalizeNo(input?.value);
+      if (!next) {
+        this.showToast('请填六位数字');
+        return;
+      }
+      applyBtn.disabled = true;
+      try {
+        const no = await changeAccountNumber(next);
+        const panel = document.getElementById('noCardCustomPanel');
+        if (panel) panel.style.display = 'none';
+        if (input) input.value = '';
+        this._syncUserUI();
+        this._showNoCard(no, { renamed: true });
+        this.showToast(`已换成新编号 ${no}，旧号作废`);
+      } catch (err) {
+        this.showToast(err.message || '改号失败，请稍后再试');
+      } finally {
+        applyBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('accountCopyNoBtn')?.addEventListener('click', () => this._copyNo());
+    document.getElementById('accountCardBtn')?.addEventListener('click', () => {
+      const acc = getAccount();
+      if (acc) this._showNoCard(acc.no);
+    });
+    document.getElementById('accountRenameBtn')?.addEventListener('click', () => {
+      const acc = getAccount();
+      if (!acc) return;
+      this._showNoCard(acc.no);
+      const panel = document.getElementById('noCardCustomPanel');
+      if (panel) panel.style.display = 'block';
+      document.getElementById('noCardCustomInput')?.focus();
+    });
+  }
+
+  _showNoCard(no, opts = {}) {
+    if (!no) return;
+    this._cardNo = no;
+    const acc = getAccount();
+    const name = acc?.name || this.state.user?.name || '有缘居士';
+    document.getElementById('noCardDigits').textContent = no;
+    document.getElementById('noCardMeta').textContent = `${name} · ${this.state.user?.sealStyle === 'hollow' ? '空心印' : '朱砂印'}`;
+    document.getElementById('noCardTitle').textContent = opts.renamed
+      ? '编号已更换'
+      : opts.fresh
+        ? '你的编号已生成'
+        : '你的编号卡';
+    document.getElementById('noCardLead').textContent = opts.renamed
+      ? '旧号码即刻作废，请把新号码同步到你的每一台设备。'
+      : opts.fresh
+        ? '六个数字，就是你在这座山的门牌。记不住，就把这张卡存进相册。'
+        : '把这张卡存进相册；换手机时凭它与口令回来。';
+    const panel = document.getElementById('noCardCustomPanel');
+    if (panel) panel.style.display = 'none';
+    this._openModal('noCardModal');
+  }
+
+  _copyNo() {
+    const no = this._cardNo || getAccount()?.no;
+    if (!no) return;
+    const done = () => this.showToast(`编号 ${no} 已复制`);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(no).then(done).catch(done);
+    } else {
+      done();
+    }
+  }
+
+  async _saveNoCard() {
+    const no = this._cardNo || getAccount()?.no;
+    if (!no) return;
+    this.showToast('正在装裱编号卡…');
+    try {
+      if (document.fonts?.ready) await document.fonts.ready;
+      const canvas = document.getElementById('noCardCanvas');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width;
+      const H = canvas.height;
+
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#1d1915');
+      bg.addColorStop(0.55, '#141110');
+      bg.addColorStop(1, '#0b0a09');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = 'rgba(217, 176, 102, 0.34)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(46, 46, W - 92, H - 92);
+      ctx.strokeStyle = 'rgba(217, 176, 102, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(62, 62, W - 124, H - 124);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(231, 214, 182, 0.9)';
+      ctx.font = '400 30px "Kai Zen", "STKaiti", serif';
+      ctx.fillText('观 自 在 境', W / 2, 190);
+
+      ctx.fillStyle = 'rgba(217, 176, 102, 0.52)';
+      ctx.font = '400 18px "Noto Serif SC", "Songti SC", serif';
+      ctx.fillText('编 号 卡', W / 2, 232);
+
+      // 六位数字，逐字排布
+      const digits = String(no).split('');
+      const gap = 132;
+      const startX = W / 2 - ((digits.length - 1) * gap) / 2;
+      ctx.fillStyle = '#e5c07b';
+      ctx.font = '400 104px "Noto Serif SC", "Songti SC", serif';
+      digits.forEach((d, i) => ctx.fillText(d, startX + i * gap, 430));
+
+      ctx.strokeStyle = 'rgba(217, 176, 102, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - 90, 486);
+      ctx.lineTo(W / 2 + 90, 486);
+      ctx.stroke();
+
+      const name = getAccount()?.name || this.state.user?.name || '有缘居士';
+      ctx.fillStyle = 'rgba(231, 214, 182, 0.78)';
+      ctx.font = '400 40px "Kai Zen", "STKaiti", serif';
+      ctx.fillText(name, W / 2, 566);
+
+      const sealTxt = getSealText(name);
+      const hollow = this.state.user?.sealStyle === 'hollow';
+      const box = 96;
+      const sx = W / 2 - box / 2;
+      const sy = 636;
+      if (hollow) {
+        ctx.strokeStyle = '#b3341f';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(sx, sy, box, box);
+      } else {
+        ctx.fillStyle = '#b3341f';
+        ctx.fillRect(sx, sy, box, box);
+      }
+      ctx.fillStyle = hollow ? '#c63e2c' : '#f6ecdb';
+      ctx.font = '400 34px "Kai Zen", "STKaiti", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(sealTxt, W / 2, sy + box / 2 + 12);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+      ctx.font = '400 24px "Noto Serif SC", "Songti SC", serif';
+      ctx.fillText('换设备时，输入这六个数字 + 你的口令', W / 2, 866);
+      ctx.fillText('经卷 · 灵签 · 回向 · 功德，尽数归位', W / 2, 914);
+
+      ctx.strokeStyle = 'rgba(217, 176, 102, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - 120, 990);
+      ctx.lineTo(W / 2 + 120, 990);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(217, 176, 102, 0.66)';
+      ctx.font = '400 21px "Noto Serif SC", "Songti SC", serif';
+      ctx.fillText('guanyin.dpdns.org', W / 2, 1046);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+      ctx.font = '400 17px "Noto Serif SC", "Songti SC", serif';
+      ctx.fillText('口令由你保管，我们不保存明文，也无法代你找回', W / 2, 1096);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
+      this._openPosterPreview(`编号卡 · ${no}`, dataUrl, `观自在境编号卡_${no}.jpg`);
+    } catch (err) {
+      console.warn('编号卡生成失败', err);
+      this.showToast('编号卡生成失败，可直接截图');
+    }
+  }
+
+  _applyNoFromHash() {
+    const m = String(window.location.hash || '').match(/[#&?]n=(\d{6})/);
+    if (m) this._pendingNo = m[1];
+  }
+
+  _prefillNoLogin(no) {
+    this._accLoginMode = true;
+    const noField = document.getElementById('accNoInput');
+    const modeBtn = document.getElementById('accLoginModeBtn');
+    if (noField) {
+      noField.style.display = 'block';
+      noField.value = no;
+    }
+    if (modeBtn) modeBtn.textContent = '确认登录';
+    const regBtn = document.getElementById('accRegisterBtn');
+    if (regBtn) regBtn.style.display = 'none';
+    document.getElementById('accPassInput')?.focus();
   }
 
   _calcMeritScore() {
@@ -683,6 +1008,16 @@ class GuanyinWorldApp {
     document.getElementById('accountUserName').textContent = u.name;
     document.getElementById('accountUserRank').textContent = prog.current.title;
     document.getElementById('accountJoinInfo').textContent = `结缘于 ${formatDate(u.joinedAt)}`;
+    const acc = getAccount();
+    const noEl = document.getElementById('accountUserNo');
+    if (noEl) {
+      noEl.textContent = acc
+        ? `编号 ${acc.no}${acc.syncedAt ? ` · 已同步 ${new Date(acc.syncedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}` : ''}`
+        : '未绑定编号 · 仅存本机';
+      noEl.classList.toggle('is-bound', Boolean(acc));
+    }
+    const noTools = document.getElementById('accountNoTools');
+    if (noTools) noTools.style.display = acc ? 'flex' : 'none';
     const sealEl = document.getElementById('accountSealPreview');
     sealEl.textContent = getSealText(u.name);
     sealEl.classList.toggle('hollow', u.sealStyle === 'hollow');
@@ -4080,63 +4415,8 @@ class GuanyinWorldApp {
   _initHutLayer() {
     const qinBox = document.getElementById('guqinStrings');
     const stringEntries = [];
-    const lastPluckAt = new Map();
-
-    const triggerString = (entry, { clientX = null, velocity = 1 } = {}) => {
-      const now = performance.now();
-      if (now - (lastPluckAt.get(entry.idx) || 0) < 55) return;
-      lastPluckAt.set(entry.idx, now);
-
-      let position = 0.5;
-      if (clientX !== null && entry.wire) {
-        const wRect = entry.wire.getBoundingClientRect();
-        if (wRect.width > 0) {
-          position = Math.max(0.05, Math.min(0.95, (clientX - wRect.left) / wRect.width));
-          entry.row.style.setProperty('--pluck-x', `${(position * 100).toFixed(1)}%`);
-        }
-      }
-
-      zenAudio.playGuqinNote(entry.idx, { velocity, position });
-      vibrate(8);
-
-      clearTimeout(entry.timer);
-      entry.row.classList.remove('plucked');
-      void entry.row.offsetWidth;
-      entry.row.classList.add('plucked');
-      entry.timer = setTimeout(() => entry.row.classList.remove('plucked'), 480);
-
-      if (!this.guqinAutoPlaying) {
-        this._handleGuqinManualPluck(entry.idx);
-      }
-    };
     this._guqinEntries = stringEntries;
-    this._triggerGuqinString = triggerString;
-
-    // 根据起止 Y 坐标检测手指/鼠标扫过的所有琴弦（支持快速上下扫弦、来回拂弦与多指撮音）
-    const strumSegment = (prevY, curY, clientX) => {
-      const goingDown = curY >= prevY;
-      const minY = Math.min(prevY, curY);
-      const maxY = Math.max(prevY, curY);
-      const velocity = Math.min(1.25, Math.max(0.6, Math.abs(curY - prevY) / 14));
-      const ordered = goingDown ? stringEntries : [...stringEntries].reverse();
-      ordered.forEach((entry) => {
-        const r = entry.row.getBoundingClientRect();
-        const midY = r.top + r.height * 0.5;
-        if (midY >= minY - 4 && midY <= maxY + 4) {
-          triggerString(entry, { clientX, velocity });
-        }
-      });
-    };
-
-    const hitAtPoint = (clientX, clientY) => {
-      for (const entry of stringEntries) {
-        const r = entry.row.getBoundingClientRect();
-        if (clientY >= r.top - 2 && clientY <= r.bottom + 2) {
-          triggerString(entry, { clientX, velocity: 0.95 });
-          return;
-        }
-      }
-    };
+    this._guqinLastAt = new Map();
 
     GUQIN_STRINGS.forEach((st) => {
       const row = document.createElement('button');
@@ -4146,64 +4426,95 @@ class GuanyinWorldApp {
       row.innerHTML = `<span class="qin-string-label">${st.name}</span><span class="qin-wire" aria-hidden="true"></span>`;
       const entry = { idx: st.idx, row, wire: row.querySelector('.qin-wire'), timer: null };
       stringEntries.push(entry);
-
       row.addEventListener('click', (event) => {
-        if (event.detail === 0) triggerString(entry, { velocity: 0.95 });
+        if (event.detail === 0) this._playGuqinString(st.idx, { velocity: 0.95 });
       });
       qinBox.appendChild(row);
     });
 
-    // 移动端原生多指触摸：支持单指/多指扫弦（touchmove 逐弦连贯触发）
-    const activeTouches = new Map();
-    qinBox.addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      for (const t of Array.from(e.changedTouches)) {
-        activeTouches.set(t.identifier, t.clientY);
-        hitAtPoint(t.clientX, t.clientY);
-      }
-    }, { passive: false });
+    this._triggerGuqinString = (entry, opts = {}) => this._playGuqinString(entry.idx, opts);
 
-    qinBox.addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      for (const t of Array.from(e.changedTouches)) {
-        const prevY = activeTouches.has(t.identifier) ? activeTouches.get(t.identifier) : t.clientY;
-        strumSegment(prevY, t.clientY, t.clientX);
-        activeTouches.set(t.identifier, t.clientY);
-      }
-    }, { passive: false });
+    const nearestIndex = (clientY) => {
+      let best = -1;
+      let bestD = Infinity;
+      stringEntries.forEach((e) => {
+        const r = e.row.getBoundingClientRect();
+        const d = Math.abs(clientY - (r.top + r.height / 2));
+        if (d < bestD) { bestD = d; best = e.idx; }
+      });
+      return bestD <= 30 ? best : -1;
+    };
 
-    const clearEndedTouches = (e) => {
-      for (const t of Array.from(e.changedTouches)) {
-        activeTouches.delete(t.identifier);
+    // 扫弦：沿轨迹插值逐弦触发，快速上下扫不会跳过中间任何一弦
+    const strumBetween = (fromY, toY, clientX) => {
+      const dist = Math.abs(toY - fromY);
+      if (dist < 4) return;
+      const steps = Math.max(1, Math.round(dist / 5));
+      const velocity = Math.min(1.2, Math.max(0.6, dist / 16));
+      const fired = new Set();
+      for (let k = 1; k <= steps; k++) {
+        const y = fromY + ((toY - fromY) * k) / steps;
+        const idx = nearestIndex(y);
+        if (idx >= 0 && !fired.has(idx)) {
+          fired.add(idx);
+          this._playGuqinString(idx, { clientX, velocity });
+        }
       }
     };
-    qinBox.addEventListener('touchend', clearEndedTouches);
-    qinBox.addEventListener('touchcancel', clearEndedTouches);
 
-    // 桌面端鼠标按住扫弦（支持高速扫过全部七弦）
-    let mouseStrumming = false;
-    let lastMouseY = 0;
-    qinBox.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      mouseStrumming = true;
-      lastMouseY = e.clientY;
-      hitAtPoint(e.clientX, e.clientY);
-    });
-    window.addEventListener('mousemove', (e) => {
-      if (!mouseStrumming) return;
-      if ((e.buttons & 1) === 0) {
-        mouseStrumming = false;
+    let pointerDown = false;
+    let lastY = 0;
+    let startX = 0;
+    let startIdx = -1;
+    let tapAt = 0;
+    let tapY = 0;
+
+    qinBox.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      pointerDown = true;
+      lastY = e.clientY;
+      startX = e.clientX;
+      startIdx = nearestIndex(e.clientY);
+      const now = performance.now();
+      const isDouble = now - tapAt < 280 && Math.abs(e.clientY - tapY) < 30;
+      tapAt = now;
+      tapY = e.clientY;
+      if (startIdx >= 0) {
+        this._playGuqinString(startIdx, { clientX: e.clientX, velocity: 0.95, harmonic: isDouble });
+        if (isDouble) tapAt = 0;
+      }
+      try { qinBox.setPointerCapture(e.pointerId); } catch {}
+    }, { passive: true });
+
+    qinBox.addEventListener('pointermove', (e) => {
+      if (!pointerDown) return;
+      const dy = e.clientY - lastY;
+      const dx = e.clientX - startX;
+
+      // 走手：同一弦上横向拖动，音高随之滑走
+      if (startIdx >= 0 && Math.abs(dx) > 16 && Math.abs(dy) < 18) {
+        const voice = this._guqinVoice;
+        if (voice && zenAudio.ctx) {
+          const semis = Math.max(-3, Math.min(3, dx / 70));
+          const rate = Math.pow(2, semis / 12) * (this._guqinVoiceBase || 1);
+          try { voice.playbackRate.setTargetAtTime(rate, zenAudio.ctx.currentTime, 0.02); } catch {}
+        }
         return;
       }
-      const b = qinBox.getBoundingClientRect();
-      if (e.clientX >= b.left - 24 && e.clientX <= b.right + 24) {
-        strumSegment(lastMouseY, e.clientY, e.clientX);
+
+      if (Math.abs(dy) >= 5) {
+        strumBetween(lastY, e.clientY, e.clientX);
+        lastY = e.clientY;
       }
-      lastMouseY = e.clientY;
-    });
-    window.addEventListener('mouseup', () => {
-      mouseStrumming = false;
-    });
+    }, { passive: true });
+
+    const endPointer = () => {
+      pointerDown = false;
+      startIdx = -1;
+      this._guqinVoice = null;
+    };
+    qinBox.addEventListener('pointerup', endPointer);
+    qinBox.addEventListener('pointercancel', endPointer);
 
     document.getElementById('hutGoChantBtn').addEventListener('click', () => {
       const point = this.state.readingPoint;
@@ -4311,6 +4622,59 @@ class GuanyinWorldApp {
   }
 
   // ---------- 2. 第七重七弦古琴：琴谱跟弹 & 自动伴禅 ----------
+  _playGuqinString(idx, { clientX = null, velocity = 1, harmonic = false, bend = 1 } = {}) {
+    const entry = this._guqinEntries?.[idx];
+    if (!entry) return;
+    const now = performance.now();
+    const last = (this._guqinLastAt?.get(idx)) || 0;
+    if (now - last < 48) return;
+    this._guqinLastAt.set(idx, now);
+
+    let position = 0.55;
+    if (clientX !== null && entry.wire) {
+      const r = entry.wire.getBoundingClientRect();
+      if (r.width > 0) {
+        position = Math.max(0.06, Math.min(0.94, (clientX - r.left) / r.width));
+        entry.row.style.setProperty('--pluck-x', `${(position * 100).toFixed(1)}%`);
+      }
+    }
+
+    this._guqinVoice = zenAudio.playGuqinNote(idx, { velocity, position, harmonic, bend });
+    this._guqinVoiceBase = harmonic ? 2 : 1;
+    vibrate(8);
+
+    clearTimeout(entry.timer);
+    entry.row.classList.remove('plucked');
+    void entry.row.offsetWidth;
+    entry.row.classList.add('plucked');
+    entry.timer = setTimeout(() => entry.row.classList.remove('plucked'), 480);
+
+    if (!this.guqinAutoPlaying) this._handleGuqinManualPluck(idx);
+  }
+
+  // 按谱面指法发音：散音 / 按音 / 泛音 / 撮 / 拂
+  _guqinPlayNote(note) {
+    if (!note) return;
+    const type = note.t || 'san';
+    const vel = note.vel || 1;
+    if (type === 'cuo' && note.s2 >= 0) {
+      this._playGuqinString(note.s, { velocity: vel });
+      setTimeout(() => this._playGuqinString(note.s2, { velocity: vel * 0.86 }), 16);
+      return;
+    }
+    if (type === 'fu' && note.s2 >= 0) {
+      const from = Math.min(note.s, note.s2);
+      const to = Math.max(note.s, note.s2);
+      for (let i = from; i <= to; i++) {
+        const k = i - from;
+        setTimeout(() => this._playGuqinString(i, { velocity: 0.68 + k * 0.07 }), k * 54);
+      }
+      return;
+    }
+    this._playGuqinString(note.s, { velocity: vel, harmonic: type === 'fan', bend: note.bend || 1 });
+  }
+
+
   _initGuqinScoreTools() {
     const sel = document.getElementById('guqinScoreSelect');
     const autoBtn = document.getElementById('guqinAutoPlayBtn');
@@ -4354,29 +4718,59 @@ class GuanyinWorldApp {
     const entries = this._guqinEntries || [];
     entries.forEach((e) => e.row.classList.remove('guide-next'));
 
-    if (!score || score.notes.length === 0) {
+    if (!score || !score.notes.length) {
       if (hint) hint.textContent = '轻拨或滑过琴弦听云海松风 · 选择琴谱可亮弦跟弹';
       return;
     }
-    const step = score.notes[this.guqinStepIdx % score.notes.length];
-    const targetEntry = entries[step.s];
-    if (targetEntry) targetEntry.row.classList.add('guide-next');
-    const stringName = GUQIN_STRINGS[step.s]?.name || `第${step.s + 1}弦`;
+    const notes = score.notes;
+    const step = this.guqinStepIdx % notes.length;
+    const note = notes[step];
+    const target = entries[note.s];
+    if (target) target.row.classList.add('guide-next');
+
+    const techLabel = { san: '散音', an: '按音', fan: '泛音', cuo: '撮（双弦）', fu: '拂（连扫）' }[note.t || 'san'];
+    const stringName = GUQIN_STRINGS[note.s]?.name || `第${note.s + 1}弦`;
+    const next = notes[(step + 1) % notes.length];
+    const nextName = next ? (GUQIN_STRINGS[next.s]?.name || `第${next.s + 1}弦`) : '';
+
     if (hint) {
       hint.textContent = this.guqinAutoPlaying
-        ? `自动抚琴中 · ${score.name}（${this.guqinStepIdx + 1}/${score.notes.length}）`
-        : `${score.name} · 第 ${this.guqinStepIdx + 1}/${score.notes.length} 音，请轻拨「${stringName}」`;
+        ? `自动抚琴中 · ${score.name}（${step + 1}/${notes.length}）`
+        : `第 ${step + 1}/${notes.length} 音 · ${techLabel} · 轻拨「${stringName}」${nextName ? ` · 随后「${nextName}」` : ''}`;
     }
   }
 
   _handleGuqinManualPluck(stringIdx) {
     const score = this._getActiveGuqinScore();
-    if (!score || score.notes.length === 0) return;
-    const expected = score.notes[this.guqinStepIdx];
-    if (!expected || expected.s !== stringIdx) return;
+    if (!score || !score.notes.length) return;
+    const notes = score.notes;
+    const note = notes[this.guqinStepIdx % notes.length];
+    if (!note) return;
+
+    const accept = [note.s];
+    if (note.s2 >= 0) {
+      if (note.t === 'fu') {
+        const from = Math.min(note.s, note.s2);
+        const to = Math.max(note.s, note.s2);
+        for (let i = from; i <= to; i++) accept.push(i);
+      } else {
+        accept.push(note.s2);
+      }
+    }
+
+    if (!accept.includes(stringIdx)) {
+      zenAudio.playGuqinMute();
+      const hint = document.getElementById('guqinGuideHint');
+      if (hint) {
+        hint.classList.remove('nudge');
+        void hint.offsetWidth;
+        hint.classList.add('nudge');
+      }
+      return;
+    }
 
     this.guqinStepIdx += 1;
-    if (this.guqinStepIdx >= score.notes.length) {
+    if (this.guqinStepIdx >= notes.length) {
       this.guqinStepIdx = 0;
       zenAudio.playLotusChime(true);
       this.showToast(`${score.name} 一曲清音圆满`);
@@ -4394,21 +4788,23 @@ class GuanyinWorldApp {
       autoBtn.classList.add('is-active');
     }
 
+    const score = this._getActiveGuqinScore();
+    if (!score || !score.notes.length) {
+      this._stopGuqinAutoPlay();
+      return;
+    }
+
     const playNext = () => {
       if (!this.guqinAutoPlaying) return;
-      const score = this._getActiveGuqinScore();
-      if (!score || !score.notes.length) {
-        this._stopGuqinAutoPlay();
-        return;
-      }
-      const note = score.notes[this.guqinStepIdx % score.notes.length];
-      const entry = this._guqinEntries?.[note.s];
-      if (entry && this._triggerGuqinString) {
-        this._triggerGuqinString(entry, { velocity: 0.82 + Math.random() * 0.18 });
-      }
+      const active = this._getActiveGuqinScore();
+      const list = active.notes;
+      const note = list[this.guqinStepIdx % list.length];
+      this._guqinPlayNote(note);
       this._updateGuqinGuideUI();
-      this.guqinStepIdx = (this.guqinStepIdx + 1) % score.notes.length;
-      this._guqinAutoTimer = setTimeout(playNext, note.ms);
+      this.guqinStepIdx = (this.guqinStepIdx + 1) % list.length;
+      // 轻微伸缩速度与随机的呼吸感，听来更像人在弹
+      const rubato = 0.93 + Math.random() * 0.14;
+      this._guqinAutoTimer = setTimeout(playNext, Math.max(320, note.ms * rubato));
     };
 
     playNext();

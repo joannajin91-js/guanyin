@@ -126,3 +126,130 @@ canvas {
     justify-content: center;
   }
 }
+
+/* ---------- 第五重 · 诵经堂：矮屏与横屏下优先保住经文 ----------
+   横屏时房间只有 ~200px 高，顶栏 + 导读 + 提词条 + 播放条会把经文挤成一条缝。
+   这里在小高度下收起非必要的辅助块，把空间全留给正文。 */
+.world-viewport #realm-chant .chant-sutra-scroll {
+  min-height: 88px;
+}
+
+@media (max-height: 620px) {
+  .world-viewport #realm-chant .chant-room-layout {
+    top: 52px;
+    bottom: 54px;
+  }
+
+  .world-viewport #realm-chant .lectern-top-bar {
+    padding: 5px 10px 4px;
+    gap: 6px;
+    align-items: flex-start;
+  }
+
+  .world-viewport #realm-chant .lectern-top-bar > div:first-child > span {
+    display: none;
+  }
+
+  .world-viewport #realm-chant .lectern-pin-title {
+    font-size: 16px;
+    line-height: 1.3;
+    margin: 2px 0 0;
+    letter-spacing: 0.1em;
+  }
+
+  .world-viewport #realm-chant .lectern-actions .gold-btn,
+  .world-viewport #realm-chant .lectern-actions .mobile-catalog-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  .world-viewport #realm-chant .lectern-pin-summary {
+    display: none !important;
+  }
+
+  .world-viewport #realm-chant .live-subtitle-strip {
+    display: none !important;
+  }
+
+  .world-viewport #realm-chant .chant-next-room {
+    display: none !important;
+  }
+
+  .world-viewport #realm-chant .chant-audio-bar {
+    padding: 4px 10px 6px;
+    gap: 4px;
+  }
+
+  .world-viewport #realm-chant .audio-progress-row {
+    font-size: 10px;
+  }
+
+  .world-viewport #realm-chant .chant-controls-row {
+    gap: 6px;
+  }
+
+  .world-viewport #realm-chant .chant-controls-row .gold-btn,
+  .world-viewport #realm-chant .chant-controls-row .muyu-btn,
+  .world-viewport #realm-chant .chant-controls-row .hud-pill {
+    padding: 5px 10px;
+    font-size: 11px;
+    line-height: 1.2;
+    min-height: 0;
+  }
+
+  .world-viewport #realm-chant .chant-sutra-scroll {
+    padding: 6px 11px;
+    font-size: clamp(14px, 4.2cqw, 18px);
+    line-height: 1.85;
+    letter-spacing: 0.05em;
+  }
+}
+
+@media (max-height: 620px) and (orientation: landscape) {
+  /* 横屏矮屏：藏掉底部七重导览轴（抽屉里仍可切换），把高度还给经文 */
+  .pilgrimage-dock {
+    display: none !important;
+  }
+
+  .world-viewport #realm-chant .chant-room-layout {
+    top: 58px;
+    bottom: 8px;
+    left: 6px;
+    right: 6px;
+  }
+
+  .world-viewport #realm-chant .lectern-top-bar {
+    padding: 2px 8px 3px;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .world-viewport #realm-chant .lectern-actions {
+    flex-wrap: nowrap !important;
+    gap: 5px !important;
+    min-width: 0;
+  }
+
+  .world-viewport #realm-chant .lectern-actions .gold-btn {
+    padding: 4px 8px;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .world-viewport #realm-chant .lectern-pin-title {
+    font-size: 15px;
+  }
+
+  .world-viewport #realm-chant .chant-audio-bar {
+    padding: 2px 8px 4px;
+    gap: 2px;
+  }
+
+  .world-viewport #realm-chant .chant-sutra-scroll {
+    font-size: 14px;
+    line-height: 1.75;
+    min-height: 120px;
+  }
+}

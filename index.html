@@ -13,10 +13,10 @@
   <meta name="apple-mobile-web-app-title" content="观自在境" />
   <link rel="preload" as="image" href="./assets/home-hero-guanyin.jpg?v=20" fetchpriority="high" />
   <link rel="stylesheet" href="./css/cn-fonts.css?v=3" />
-  <link rel="stylesheet" href="./css/style.css?v=110" />
+  <link rel="stylesheet" href="./css/style.css?v=114" />
   <link rel="stylesheet" href="./css/scene-art.css?v=97" />
   <link rel="stylesheet" href="./css/bow-gold.css?v=4" />
-  <link rel="stylesheet" href="./css/mobile-fix.css?v=9" />
+  <link rel="stylesheet" href="./css/mobile-fix.css?v=12" />
 </head>
 <body>
   <div class="stage-wrapper">
@@ -952,6 +952,12 @@
                 <strong id="accountUserName">居士</strong>
                 <span id="accountUserRank">第一品 · 初入云山</span>
                 <small id="accountJoinInfo">本地离线保存修行记录</small>
+                <small id="accountUserNo" class="account-user-no">未绑定编号 · 仅存本机</small>
+                <div class="account-no-tools" id="accountNoTools" style="display: none;">
+                  <button class="mini-link" id="accountCopyNoBtn" type="button">复制编号</button>
+                  <button class="mini-link" id="accountCardBtn" type="button">编号卡</button>
+                  <button class="mini-link" id="accountRenameBtn" type="button">换成好记的号</button>
+                </div>
               </div>
             </div>
 
@@ -984,6 +990,7 @@
             </div>
             <div class="account-btn-stack">
               <button class="gold-btn primary" id="accountGoHutBtn" type="button">进入居士静室（苍松崖舍）</button>
+              <button class="gold-btn ghost" id="accountBindBtn" type="button">编号档案 · 跨设备恢复</button>
               <button class="gold-btn ghost" id="accountEditBtn" type="button">修改法号与朱砂私印</button>
               <button class="gold-btn ghost account-logout-btn" id="accountLogoutBtn" type="button">退出当前居士登录</button>
             </div>
@@ -1006,11 +1013,51 @@
                 </div>
               </div>
             </div>
+            <div class="account-remote" id="accountRemoteBox">
+              <div class="account-remote-title">编号档案</div>
+              <input type="text" class="zen-input" id="accNoInput" placeholder="六位数字编号" inputmode="text" maxlength="14" autocomplete="username" style="display: none; text-align: center; letter-spacing: 0.22em; font-size: 20px; font-variant-numeric: tabular-nums;" />
+              <input type="password" class="zen-input" id="accPassInput" placeholder="口令（至少 6 位）" autocomplete="current-password" style="margin-top: 8px;" />
+              <div class="account-remote-actions">
+                <button class="gold-btn ghost" id="accRegisterBtn" type="button">注册新编号</button>
+                <button class="gold-btn ghost" id="accLoginModeBtn" type="button">用编号登录</button>
+              </div>
+              <p class="account-remote-tip" id="accRemoteTip">注册后，经卷、灵签、回向与功德都记在这个编号下；换设备用「编号＋口令」即可完整恢复。</p>
+            </div>
+
             <div class="account-btn-stack" style="margin-top: 14px;">
               <button class="gold-btn primary" id="accountSubmitBtn" type="button">钤印登录</button>
               <button class="gold-btn ghost" id="accountCancelEditBtn" type="button" style="display: none;">返回账户页</button>
             </div>
           </div>
+        </div>
+      </div>
+
+
+      <!-- 弹窗 11B：编号卡（注册成功 / 随时可存） -->
+      <div class="modal-backdrop" id="noCardModal">
+        <div class="dialog-card no-card" style="max-width: 380px;">
+          <div class="dialog-head">
+            <h3 id="noCardTitle">你的编号已生成</h3>
+            <button class="close-btn" data-close="noCardModal" type="button">×</button>
+          </div>
+          <p class="no-card-lead" id="noCardLead">六个数字，就是你在这座山的门牌。记不住就把它存进相册。</p>
+          <div class="no-card-digits" id="noCardDigits">000000</div>
+          <div class="no-card-meta" id="noCardMeta">法号 · 朱砂印</div>
+          <p class="no-card-tip">换设备时：输入这六个数字 + 你自己的口令，经卷、灵签、回向与功德全部回来。</p>
+
+          <div class="no-card-custom" id="noCardCustomPanel" style="display: none;">
+            <p class="no-card-custom-tip">换成好记的六位数字：生日、常用号码都行，只要没被别人用过。原号码立即作废。</p>
+            <input type="text" class="zen-input" id="noCardCustomInput" inputmode="numeric" maxlength="6" placeholder="例如 991206" style="text-align: center; letter-spacing: 0.22em; font-size: 20px; font-variant-numeric: tabular-nums;" />
+            <button class="gold-btn primary" id="noCardCustomApply" type="button" style="margin-top: 10px;">就用这个号</button>
+          </div>
+
+          <div class="account-btn-stack" id="noCardActions">
+            <button class="gold-btn primary" id="noCardSaveBtn" type="button">保存编号卡到相册</button>
+            <button class="gold-btn ghost" id="noCardCopyBtn" type="button">复制编号</button>
+            <button class="gold-btn ghost" id="noCardChangeBtn" type="button">换成好记的数字</button>
+            <button class="gold-btn ghost" data-close="noCardModal" type="button">知晓，入观</button>
+          </div>
+          <canvas id="noCardCanvas" width="900" height="1200" style="display: none;"></canvas>
         </div>
       </div>
 
@@ -1185,6 +1232,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=173"></script>
+  <script type="module" src="./js/app.js?v=180"></script>
 </body>
 </html>

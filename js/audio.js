@@ -923,82 +923,127 @@ class ZenAudioEngine {
     });
   }
 
-  playGuqinNote(stringIndex = 0, { velocity = 1, position = 0.5 } = {}) {
+  /* ===== 七弦古琴：Karplus-Strong 丝弦模型 ===== */
+  _guqinBuffer(freq) {
+    if (!this.ctx) return null;
+    if (!this._guqinBufs) this._guqinBufs = new Map();
+    const key = Math.round(freq * 10) / 10;
+    const cached = this._guqinBufs.get(key);
+    if (cached) return cached;
+    const ctx = this.ctx;
+    const sr = ctx.sampleRate;
+    const dur = 6.2;
+    const n = Math.floor(sr * dur);
+    const buf = ctx.createBuffer(1, n, sr);
+    const out = buf.getChannelData(0);
+    const N = Math.max(2, Math.round(sr / freq));
+    const ring = new Float32Array(N);
+    let prev = 0;
+    for (let i = 0; i < N; i++) {
+      const r = Math.random() * 2 - 1;
+      prev = prev * 0.42 + r * 0.58;
+      ring[i] = prev;
+    }
+    // 每个采样点极缓慢衰减：整个音约 -40dB，丝弦余韵才落得下来
+    const damp = Math.pow(10, -2.6 / (sr * dur));
+    let p = 0;
+    let peak = 0;
+    for (let i = 0; i < n; i++) {
+      const a = ring[p];
+      const b = ring[(p + 1) % N];
+      ring[p] = 0.5 * (a + b) * damp;
+      out[i] = a;
+      p = (p + 1) % N;
+      if (Math.abs(a) > peak) peak = Math.abs(a);
+    }
+    const g = 0.92 / (peak || 1);
+    for (let i = 0; i < n; i++) out[i] *= g;
+    this._guqinBufs.set(key, buf);
+    return buf;
+  }
+
+  _guqinSpace() {
+    if (this._guqinConv) return this._guqinConv;
+    const ctx = this.ctx;
+    const dur = 2.6;
+    const n = Math.floor(ctx.sampleRate * dur);
+    const ir = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.8);
+    }
+    const conv = ctx.createConvolver();
+    conv.buffer = ir;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.24;
+    conv.connect(wet).connect(this.effectsBus);
+    this._guqinConv = conv;
+    return conv;
+  }
+
+  /**
+   * 拨弦：散音/按音/泛音共用同一套丝弦模型，position 决定落指处（越靠岳山越清亮）
+   * @param {number} stringIndex 0..6
+   * @param {{velocity?:number,position?:number,harmonic?:boolean,bend?:number,when?:number}} opts
+   */
+  playGuqinNote(stringIndex = 0, { velocity = 1, position = 0.5, harmonic = false, bend = 1, when = 0 } = {}) {
     const ctx = this._ensureContext();
-    if (!ctx) return;
+    if (!ctx) return null;
     this._guqinDuckUntil = Date.now() + 4500;
 
-    // 传统正调七弦五声音阶（一弦 C3 至七弦 D4）
     const scale = [130.81, 146.83, 174.61, 196.0, 220.0, 261.63, 293.66];
     const freq = scale[stringIndex % scale.length];
-    const now = ctx.currentTime;
-    const duration = 3.6;
-    const vel = Math.max(0.45, Math.min(1.25, velocity));
+    const now = when > 0 ? when : ctx.currentTime;
+    const vel = Math.max(0.35, Math.min(1.25, velocity));
     const pos = Math.max(0.05, Math.min(0.95, position));
-    // 越靠近右侧岳山（pos 越大）音色越清亮，中间区域温润厚实
-    const brightness = 4.8 + pos * 3.8;
+    const rate = harmonic ? 2 : 1;
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(freq * brightness * (0.85 + vel * 0.25), now);
-    filter.frequency.exponentialRampToValueAtTime(freq * 1.45, now + 2.0);
+    const buf = this._guqinBuffer(freq);
+    if (!buf) return null;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(rate, now);
+    if (bend && bend !== 1) {
+      // 走手吟猱：起音后细微滑入再回稳
+      src.playbackRate.setValueAtTime(rate * (bend > 1 ? 1 : 1), now);
+      src.playbackRate.linearRampToValueAtTime(rate * bend, now + 0.26);
+      src.playbackRate.linearRampToValueAtTime(rate, now + 0.9);
+    }
 
-    const master = ctx.createGain();
-    const peak = 0.34 * vel;
-    master.gain.setValueAtTime(0.001, now);
-    master.gain.linearRampToValueAtTime(peak, now + 0.014);
-    master.gain.exponentialRampToValueAtTime(0.0007, now + duration);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = freq * rate * (harmonic ? 9 : 4.2 + pos * 3.6);
 
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    osc1.type = 'triangle';
-    osc2.type = 'sawtooth';
+    const g = ctx.createGain();
+    const peak = (harmonic ? 0.16 : 0.34) * vel;
+    const tail = harmonic ? 2.6 : 6.0;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0006, now + tail);
 
-    // 古琴轻微走手韵味（起音微滑回稳）
-    osc1.frequency.setValueAtTime(freq * 0.996, now);
-    osc1.frequency.linearRampToValueAtTime(freq * 1.004, now + 0.32);
-    osc1.frequency.linearRampToValueAtTime(freq, now + 0.85);
-    osc2.frequency.setValueAtTime(freq, now);
+    src.connect(lp).connect(g);
+    g.connect(this.effectsBus);
+    try { g.connect(this._guqinSpace()); } catch {}
+    src.start(now);
+    src.stop(now + tail + 0.15);
+    return src;
+  }
 
-    const g1 = ctx.createGain();
-    const g2 = ctx.createGain();
-    g1.gain.value = 0.72;
-    g2.gain.value = 0.16 + pos * 0.12;
-
-    osc1.connect(g1);
-    osc2.connect(g2);
-    g1.connect(filter);
-    g2.connect(filter);
-    filter.connect(master);
-    master.connect(this.effectsBus);
-
-    osc1.start(now);
-    osc2.start(now);
-    osc1.stop(now + duration + 0.05);
-    osc2.stop(now + duration + 0.05);
-
-    // 极轻丝弦拨触起音瞬态（扫弦时呈现真实连贯的丝竹质感）
-    try {
-      const burstLen = Math.floor(ctx.sampleRate * 0.022);
-      const burstBuf = ctx.createBuffer(1, burstLen, ctx.sampleRate);
-      const ch = burstBuf.getChannelData(0);
-      for (let i = 0; i < burstLen; i++) {
-        ch[i] = (Math.random() * 2 - 1) * (1 - i / burstLen);
-      }
-      const noise = ctx.createBufferSource();
-      noise.buffer = burstBuf;
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = freq * (2.6 + pos * 2.2);
-      bp.Q.value = 2.4;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.06 * vel, now);
-      ng.gain.exponentialRampToValueAtTime(0.0005, now + 0.022);
-      noise.connect(bp);
-      bp.connect(ng);
-      ng.connect(this.effectsBus);
-      noise.start(now);
-    } catch {}
+  /** 错弦的极轻闷音，用于跟弹提示，不打断 */
+  playGuqinMute() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = 186;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.05, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0004, now + 0.16);
+    osc.connect(g).connect(this.effectsBus);
+    osc.start(now);
+    osc.stop(now + 0.2);
   }
 
   playRealmTransition(inward = true) {

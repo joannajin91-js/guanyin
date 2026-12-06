@@ -67,6 +67,10 @@ export function loadState() {
 export function saveState(state) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // 已登录编号时，把整份档案合并后同步到服务端（未登录为空操作）
+    if (typeof globalThis.__gyArchiveSync === 'function') {
+      try { globalThis.__gyArchiveSync(state); } catch {}
+    }
   } catch (err) {
     // 移动端隐私模式或存储配额满时，保留最新抄经记录重试一次
     if (err && err.name === 'QuotaExceededError' && Array.isArray(state.copies) && state.copies.length > 5) {
